@@ -1,0 +1,130 @@
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QTemporaryDir>
+#include <QThread>
+#include <QWindow>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+#include "AutoLocker.hpp"
+#include "SecretClipboard.hpp"
+#include "VaultController.hpp"
+#include "crusader/VaultCrypto.hpp"
+
+using namespace crusader::gui;
+using namespace std::chrono_literals;
+
+namespace {
+
+void check(bool cond, const char* what) {
+  if (!cond) throw std::runtime_error(std::string("FALLO: ") + what);
+}
+
+void runEventsFor(std::chrono::milliseconds duration) {
+  QDeadlineTimer deadline(duration);
+  while (!deadline.hasExpired()) {
+    QCoreApplication::processEvents();
+    QThread::msleep(5);
+  }
+}
+
+void pressKey(QWindow& window) {
+  QKeyEvent event(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, "a");
+  QCoreApplication::sendEvent(&window, &event);
+}
+
+void testMasterPasswordCheck(VaultController& vault) {
+  check(vault.isMasterPassword("maestra"), "deberia aceptar la contraseña correcta");
+  check(!vault.isMasterPassword("otra"), "deberia rechazar una incorrecta");
+  vault.lock();
+  check(!vault.isMasterPassword("maestra"), "bloqueada, nunca deberia aceptar");
+  check(!vault.isMasterPassword(""), "bloqueada, tampoco la vacia");
+}
+
+void testIdleLock(VaultController& vault) {
+  AutoLocker locker(vault, 600ms, 10s);
+  QWindow window;
+  check(vault.unlock("maestra"), "unlock");
+
+  for (int i = 0; i < 4; ++i) {
+    runEventsFor(250ms);
+    pressKey(window);
+  }
+  check(vault.isUnlocked(), "con actividad no deberia bloquearse");
+  runEventsFor(900ms);
+  check(!vault.isUnlocked(), "sin actividad deberia bloquearse");
+}
+
+void testLateTouchDoesNotRevive(VaultController& vault) {
+  AutoLocker locker(vault, 300ms, 10s);
+  QWindow window;
+  check(vault.unlock("maestra"), "unlock");
+  QThread::msleep(400);  // Sin procesar eventos: como un dispositivo dormido.
+  pressKey(window);
+  QCoreApplication::processEvents();
+  check(!vault.isUnlocked(), "el primer toque tras caducar no deberia contar");
+}
+
+void testBackgroundLock(VaultController& vault) {
+  AutoLocker locker(vault, 10s, 300ms);
+  check(vault.unlock("maestra"), "unlock");
+
+  emit qGuiApp->applicationStateChanged(Qt::ApplicationSuspended);
+  QThread::msleep(50);
+  emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+  runEventsFor(500ms);
+  check(vault.isUnlocked(), "una salida corta no deberia bloquear");
+
+  emit qGuiApp->applicationStateChanged(Qt::ApplicationInactive);
+  runEventsFor(500ms);
+  check(vault.isUnlocked(), "perder el foco no deberia bloquear");
+
+  emit qGuiApp->applicationStateChanged(Qt::ApplicationSuspended);
+  QThread::msleep(400);  // App congelada: el temporizador no corre.
+  emit qGuiApp->applicationStateChanged(Qt::ApplicationActive);
+  check(!vault.isUnlocked(), "al volver tarde deberia estar bloqueada");
+}
+
+void testClipboard() {
+  QClipboard* clipboard = QGuiApplication::clipboard();
+  SecretClipboard secrets(200ms);
+
+  secrets.copy("s3cr3t");
+  check(clipboard->text() == "s3cr3t", "deberia copiar la contraseña");
+  runEventsFor(400ms);
+  check(clipboard->text().isEmpty(), "deberia borrarse sola");
+
+  secrets.copy("s3cr3t");
+  clipboard->setText("otra cosa");
+  runEventsFor(400ms);
+  check(clipboard->text() == "otra cosa", "no deberia borrar lo que no es suyo");
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  // Antes de crear VaultController: nunca debe tocar la boveda real.
+  QTemporaryDir dataDir;
+  qputenv("XDG_DATA_HOME", dataDir.path().toUtf8());
+  QGuiApplication app(argc, argv);
+
+  try {
+    check(dataDir.isValid() && crusader::init(), "preparacion");
+    VaultController vault;
+    check(vault.createVault("maestra"), "createVault");
+    testMasterPasswordCheck(vault);
+    testIdleLock(vault);
+    testLateTouchDoesNotRevive(vault);
+    testBackgroundLock(vault);
+    testClipboard();
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << std::endl;
+    return 1;
+  }
+
+  std::cout << "OK: todos los tests de seguridad de la app pasaron" << std::endl;
+  return 0;
+}

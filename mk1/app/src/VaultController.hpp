@@ -45,6 +45,10 @@ class VaultController : public QObject {
   // Olvida la contraseña maestra y las entradas de memoria.
   Q_INVOKABLE void lock();
 
+  // true si masterPassword es la que abrio la boveda actual. Siempre false
+  // con la boveda bloqueada.
+  Q_INVOKABLE bool isMasterPassword(const QString& masterPassword) const;
+
   // Contraseña en claro de una entrada -- separada del modelo de la lista
   // a proposito (ver PasswordEntryListModel), se pide solo al pulsar
   // "revelar" o "copiar".

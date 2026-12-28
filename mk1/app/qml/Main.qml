@@ -40,6 +40,18 @@ ApplicationWindow {
         }
     }
 
+    // Unico sitio que lleva al login al bloquear, sea con el candado o por
+    // el bloqueo automatico (AutoLocker). target: null vacia la pila entera
+    // para que nada quede accesible con "atras"; Immediate evita que el
+    // contenido se siga viendo durante el fade.
+    Connections {
+        target: vault
+        function onIsUnlockedChanged() {
+            if (!vault.isUnlocked)
+                stackView.replace(null, "LoginPage.qml", {}, StackView.Immediate);
+        }
+    }
+
     StackView {
         id: stackView
         anchors.fill: parent

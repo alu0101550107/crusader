@@ -22,6 +22,8 @@ qt6_add_executable(crusader_app
   src/PasswordEntryListModel.cpp
   src/EntryFilterProxyModel.cpp
   src/BiometricBridge.cpp
+  src/AutoLocker.cpp
+  src/SecretClipboard.cpp
 )
 target_link_libraries(crusader_app PRIVATE
   crusader_core
@@ -31,9 +33,9 @@ target_link_libraries(crusader_app PRIVATE
 
 if(ANDROID)
   # Manifest propio (android/AndroidManifest.xml) en vez del que genera Qt
-  # por defecto -- solo para fijar el package id y el nombre visible de la
-  # app. A diferencia de Templar, no hace falta una Activity propia (sin
-  # camara/JNI) ni empaquetar OpenSSL (la app no usa red en absoluto).
+  # por defecto -- para fijar el package id, el nombre visible y la Activity
+  # propia (CrusaderActivity, que bloquea las capturas de pantalla). No hace
+  # falta empaquetar OpenSSL (la app no usa red en absoluto).
   set_target_properties(crusader_app PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/android"
     QT_ANDROID_TARGET_SDK_VERSION 34
@@ -65,3 +67,18 @@ qt6_add_qml_module(crusader_app
     qml/assets/crusader_phone_background.png
     qml/assets/crusader_phone_background_blurred.png
 )
+
+if(NOT ANDROID)
+  add_executable(crusader_app_security_tests
+    tests/test_app_security.cpp
+    src/VaultController.cpp
+    src/PasswordEntryListModel.cpp
+    src/EntryFilterProxyModel.cpp
+    src/AutoLocker.cpp
+    src/SecretClipboard.cpp
+  )
+  target_include_directories(crusader_app_security_tests PRIVATE src)
+  target_link_libraries(crusader_app_security_tests PRIVATE crusader_core Qt6::Gui)
+  add_test(NAME app_security_tests COMMAND crusader_app_security_tests)
+  set_tests_properties(app_security_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

@@ -421,8 +421,8 @@ Page {
                                 verticalAlignment: Text.AlignVCenter
                             }
                             onClicked: {
-                                clipboardHelper.copyText(page.entry.password || "");
-                                toast.show("Contraseña copiada");
+                                secretClipboard.copy(page.entry.password || "");
+                                toast.show("Contraseña copiada (" + secretClipboard.clearAfterSeconds + " s)");
                             }
                         }
                     }

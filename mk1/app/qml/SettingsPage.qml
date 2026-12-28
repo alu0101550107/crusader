@@ -122,11 +122,19 @@ Page {
         }
 
         onAccepted: {
-            biometric.enable(biometricPasswordField.text);
+            // Sin comprobarla aqui, se guardaria una contraseña que luego no
+            // abre la boveda.
+            if (vault.isMasterPassword(biometricPasswordField.text))
+                biometric.enable(biometricPasswordField.text);
+            else
+                biometricErrorLabel.text = "Contraseña maestra incorrecta";
             biometricPasswordField.text = "";
         }
         onRejected: biometricPasswordField.text = ""
-        onOpened: biometricPasswordField.forceActiveFocus()
+        onOpened: {
+            biometricErrorLabel.text = "";
+            biometricPasswordField.forceActiveFocus();
+        }
     }
 
     Connections {

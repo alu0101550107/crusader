@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <stdexcept>
 
+#include <sodium.h>
+
 #include "crusader/PasswordGenerator.hpp"
 #include "crusader/VaultFile.hpp"
 
@@ -65,11 +67,18 @@ bool VaultController::unlock(const QString& masterPassword) {
 }
 
 void VaultController::lock() {
+  if (!isUnlocked_) return;
   entries_.clear();
+  // clear() solo pone la longitud a 0: los bytes seguirian en memoria.
+  sodium_memzero(cachedMasterPassword_.data(), cachedMasterPassword_.size());
   cachedMasterPassword_.clear();
   entriesModel_.setEntries(entries_);
   isUnlocked_ = false;
   emit isUnlockedChanged();
+}
+
+bool VaultController::isMasterPassword(const QString& masterPassword) const {
+  return isUnlocked_ && masterPassword.toStdString() == cachedMasterPassword_;
 }
 
 QString VaultController::entryPassword(const QString& id) const {
