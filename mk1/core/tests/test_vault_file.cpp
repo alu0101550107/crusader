@@ -72,6 +72,24 @@ void testCorruptedFile() {
   std::remove(path.c_str());
 }
 
+void testFailedSaveKeepsPreviousVault() {
+  std::string path = tempVaultPath();
+  check(saveVault(path, "clave", {makeEntry("Original", "", "x")}), "el primer guardado");
+  check(!std::filesystem::exists(path + ".tmp"), "no deberia quedar ningun temporal");
+
+  // Un directorio donde iria el temporal hace fallar la escritura.
+  std::filesystem::create_directory(path + ".tmp");
+  bool saved = saveVault(path, "clave", {makeEntry("Nueva", "", "y")});
+  std::filesystem::remove(path + ".tmp");
+  check(!saved, "saveVault deberia avisar de que no pudo escribir");
+
+  auto loaded = loadVault(path, "clave");
+  check(loaded.has_value() && loaded->size() == 1 && (*loaded)[0].name == "Original",
+        "la boveda anterior deberia seguir intacta");
+
+  std::remove(path.c_str());
+}
+
 }  // namespace
 
 int main() {
@@ -85,6 +103,7 @@ int main() {
     testWrongPassword();
     testMissingFile();
     testCorruptedFile();
+    testFailedSaveKeepsPreviousVault();
   } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
     return 1;
