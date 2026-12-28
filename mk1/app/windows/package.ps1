@@ -20,9 +20,11 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory $dist | Out-Null
 Copy-Item "$Build\app\Release\crusader_app.exe" "$dist\Crusader.exe"
 windeployqt --release --no-translations --no-compiler-runtime --no-system-d3d-compiler `
+  --force-openssl `
   --qmldir "$PSScriptRoot\..\qml" "$dist\Crusader.exe"
 
-# OpenSSL lo carga Qt en tiempo de ejecucion, asi que windeployqt no lo copia.
+# --force-openssl copia solo el plugin de Qt: las bibliotecas de OpenSSL las
+# carga en tiempo de ejecucion y hay que ponerlas aparte.
 $bin = "$($cache['VCPKG_INSTALLED_DIR'])\$($cache['VCPKG_TARGET_TRIPLET'])\bin"
 foreach ($dll in "libsodium.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll") {
   Copy-Item "$bin\$dll" $dist
