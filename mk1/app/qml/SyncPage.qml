@@ -22,6 +22,7 @@ Page {
     }
 
     header: ToolBar {
+        implicitHeight: 44 * page.scaleFactor
         background: Rectangle {
             color: Theme.background
         }
@@ -42,6 +43,7 @@ Page {
             }
 
             ToolButton {
+                visible: (page.StackView.view?.depth ?? 0) > 1
                 implicitWidth: 36 * page.scaleFactor
                 implicitHeight: implicitWidth
                 background: Item {}
@@ -53,7 +55,7 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: page.StackView.view.pop()
+                onClicked: page.Window.window.goBack()
             }
         }
     }

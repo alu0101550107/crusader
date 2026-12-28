@@ -12,6 +12,7 @@ Page {
     }
 
     header: ToolBar {
+        implicitHeight: 44 * Window.window.scaleFactor
         background: Rectangle {
             color: Theme.background
         }
@@ -33,6 +34,7 @@ Page {
             }
 
             ToolButton {
+                visible: (page.StackView.view?.depth ?? 0) > 1
                 implicitWidth: 36 * Window.window.scaleFactor
                 implicitHeight: implicitWidth
                 background: Item {}
@@ -44,7 +46,7 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: page.StackView.view.pop()
+                onClicked: page.Window.window.goBack()
             }
         }
     }
@@ -188,7 +190,7 @@ Page {
         AppButton {
             text: sync.linked ? "SINCRONIZACIÓN: " + sync.account : "SINCRONIZAR DISPOSITIVOS"
             Layout.fillWidth: true
-            onClicked: page.StackView.view.push("SyncPage.qml")
+            onClicked: page.Window.window.showSync()
         }
 
         Label {

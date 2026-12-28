@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Crusader
+GenericName=Gestor de contraseñas
+Comment=Guarda y sincroniza tus contraseñas
+Exec=crusader_app
+Icon=crusader
+Terminal=false
+Categories=Utility;Security;
+StartupWMClass=crusader

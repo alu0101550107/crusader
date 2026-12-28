@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 import Crusader
 
 // Dialogo de confirmacion. El contenido va dentro, como en cualquier Dialog.
@@ -15,9 +16,11 @@ Dialog {
 
     signal confirmed
 
+    // Sobre la ventana entera, no solo sobre la pagina que lo abre.
+    parent: Overlay.overlay
     modal: true
     anchors.centerIn: parent
-    width: Math.min(parent ? parent.width - 40 : 320, 320)
+    width: Math.min((parent?.width ?? 360) - 40, 320 * (parent?.Window.window?.scaleFactor ?? 1))
 
     background: Rectangle {
         color: Theme.background

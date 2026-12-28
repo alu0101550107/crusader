@@ -36,6 +36,13 @@ target_link_libraries(crusader_app PRIVATE
   Qt6::QuickControls2
 )
 
+if(WIN32)
+  # Sin consola, y con icono en el .exe.
+  set_target_properties(crusader_app PROPERTIES WIN32_EXECUTABLE TRUE)
+  enable_language(RC)
+  target_sources(crusader_app PRIVATE windows/crusader.rc)
+endif()
+
 if(ANDROID)
   # Manifest propio (android/AndroidManifest.xml) en vez del que genera Qt
   # por defecto -- para fijar el package id, el nombre visible y la Activity
@@ -77,6 +84,9 @@ qt6_add_qml_module(crusader_app
     qml/EntryDetailPage.qml
     qml/SettingsPage.qml
     qml/SyncPage.qml
+    qml/DesktopHome.qml
+    qml/EntryRow.qml
+    qml/AppBackground.qml
     qml/AppButton.qml
     qml/AppTextField.qml
     qml/AppDialog.qml
@@ -86,6 +96,8 @@ qt6_add_qml_module(crusader_app
     qml/assets/crusader_icon.png
     qml/assets/crusader_phone_background.png
     qml/assets/crusader_phone_background_blurred.png
+    qml/assets/helmet.png
+    qml/assets/helmet_blurred.png
 )
 
 if(NOT ANDROID)

@@ -8,16 +8,8 @@ Page {
     id: page
     title: "Register"
 
-    // Fondo usando el Singleton
-    background: Rectangle {
-        color: Theme.background
-
-        Image {
-            anchors.fill: parent
-            source: "assets/crusader_phone_background.png"
-            fillMode: Image.PreserveAspectCrop   // cubre todo sin deformarse
-            opacity: 0.28                         // clave: bajo, si no, tapa el texto
-        }
+    background: AppBackground {
+        blurred: false
     }
 
     ColumnLayout {
@@ -130,7 +122,7 @@ Page {
                 } else if (masterPasswordField.text !== masterPasswordFieldRepeat.text) {
                     errorLabel.text = "Las contraseñas no coinciden";
                 } else if (vault.createVault(masterPasswordField.text)) {
-                    page.StackView.view.replace(null, "EntriesPage.qml");
+                    page.Window.window.showHome();
                 } else {
                     errorLabel.text = vault.errorMessage;
                 }
@@ -166,7 +158,7 @@ Page {
             visible: !sync.linked
             text: "TENGO UNA INVITACIÓN"
             Layout.fillWidth: true
-            onClicked: page.StackView.view.push("SyncPage.qml")
+            onClicked: page.Window.window.showSync()
         }
     }
 }

@@ -8,8 +8,7 @@ Page {
     id: page
     title: "Detalle"
 
-    // Se rellena al hacer push() desde EntriesPage.qml (ver su MouseArea):
-    // page.StackView.view.push("EntryDetailPage.qml", { entryId: entryId })
+    // Lo rellena quien abre la pagina (ver showEntry() en Main.qml).
     property string entryId: ""
 
     // vault.entryDetails() incluye la contraseña en claro -- se pide una
@@ -30,16 +29,7 @@ Page {
         }
     }
 
-    background: Rectangle {
-        color: Theme.background
-
-        Image {
-            anchors.fill: parent
-            source: "assets/crusader_phone_background_blurred.png"
-            fillMode: Image.PreserveAspectCrop   // cubre todo sin deformarse
-            opacity: 0.28                         // clave: bajo, si no, tapa el texto
-        }
-    }
+    background: AppBackground {}
 
     header: ToolBar {
         background: Rectangle {
@@ -76,9 +66,7 @@ Page {
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
-                    page.StackView.view.push("AddEntryPage.qml", {
-                        editingEntryId: page.entryId
-                    });
+                    page.Window.window.editEntry(page.entryId);
                 }
             }
 
@@ -100,6 +88,7 @@ Page {
 
             ToolButton {
                 id: backButton
+                visible: (page.StackView.view?.depth ?? 0) > 1
                 implicitWidth: 36 * Window.window.scaleFactor
                 implicitHeight: implicitWidth
                 background: Item {}
@@ -111,7 +100,7 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: page.StackView.view.pop()
+                onClicked: page.Window.window.goBack()
             }
         }
     }
@@ -192,11 +181,8 @@ Page {
         }
 
         onAccepted: {
-            // target: null vacia la pila entera -- una vez borrada, no debe
-            // quedar la propia pagina de detalle (de una entrada que ya no
-            // existe) accesible con el boton "atras".
             if (vault.removeEntry(page.entryId)) {
-                page.StackView.view.replace(null, "EntriesPage.qml");
+                page.Window.window.entryRemoved();
             }
         }
     }
@@ -263,7 +249,7 @@ Page {
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 20 * Window.window.scaleFactor
-        width: Math.min(parent.width * 0.9, 380 * Window.window.scaleFactor)
+        width: Math.min(parent.width * 0.9, (mobileUi ? 380 : 560) * Window.window.scaleFactor)
 
         background: Rectangle {
             color: "#121212"

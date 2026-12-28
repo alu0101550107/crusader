@@ -11,16 +11,7 @@ Page {
     // nueva saldria con el buscador vacio pero la lista aun filtrada.
     Component.onCompleted: vault.entries.filterText = ""
 
-    background: Rectangle {
-        color: Theme.background
-
-        Image {
-            anchors.fill: parent
-            source: "assets/crusader_phone_background_blurred.png"
-            fillMode: Image.PreserveAspectCrop   // cubre todo sin deformarse
-            opacity: 0.28                         // clave: bajo, si no, tapa el texto
-        }
-    }
+    background: AppBackground {}
     header: ToolBar {
         background: Rectangle {
             color: Theme.background
@@ -55,7 +46,7 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: page.StackView.view.push("SyncPage.qml")
+                onClicked: page.Window.window.showSync()
             }
 
             ToolButton {
@@ -71,7 +62,7 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
-                onClicked: page.StackView.view.push("SettingsPage.qml")
+                onClicked: page.Window.window.showSettings()
             }
 
             ToolButton {
@@ -125,72 +116,9 @@ Page {
         model: vault.entries
         ScrollBar.vertical: ScrollBar {}
 
-        delegate: Rectangle {
+        delegate: EntryRow {
             width: entriesList.width
-            height: 64 * Window.window.scaleFactor
-            radius: 12
-            color: "#161616"
-            border.color: "#262626"
-            border.width: 1
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 12
-
-                Rectangle {
-                    Layout.preferredWidth: 36 * Window.window.scaleFactor
-                    Layout.preferredHeight: 36 * Window.window.scaleFactor
-                    radius: width / 2
-                    color: Theme.accent
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
-                        font.family: Theme.fontFamily
-                        font.bold: true
-                        color: Theme.background
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: name
-                        color: Theme.foreground
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 15 * Window.window.scaleFactor
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: username.length > 0 ? username : "Sin usuario"
-                        color: Theme.foreground
-                        opacity: 0.55
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12 * Window.window.scaleFactor
-                        elide: Text.ElideRight
-                    }
-                }
-
-                Text {
-                    text: "›"
-                    color: Theme.foreground
-                    opacity: 0.4
-                    font.pixelSize: 20 * Window.window.scaleFactor
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onClicked: page.StackView.view.push("EntryDetailPage.qml", {
-                    entryId: entryId
-                })
-            }
+            onClicked: page.Window.window.showEntry(entryId)
         }
     }
 
@@ -230,6 +158,6 @@ Page {
             color: addButton.pressed ? Qt.darker(Theme.accent, 1.2) : Theme.accent
         }
 
-        onClicked: page.StackView.view.push("AddEntryPage.qml")
+        onClicked: page.Window.window.newEntry()
     }
 }

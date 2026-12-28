@@ -8,16 +8,8 @@ Page {
     id: page
     title: "Crusader"
 
-    // Fondo usando el Singleton
-    background: Rectangle {
-        color: Theme.background
-
-        Image {
-            anchors.fill: parent
-            source: "assets/crusader_phone_background.png"
-            fillMode: Image.PreserveAspectCrop   // cubre todo sin deformarse
-            opacity: 0.28                         // clave: bajo, si no, tapa el texto
-        }
+    background: AppBackground {
+        blurred: false
     }
 
     // vault.unlock() bloquea la interfaz mientras deriva la clave: el Timer
@@ -38,7 +30,7 @@ Page {
             var password = page.pendingPassword;
             page.pendingPassword = "";
             if (vault.unlock(password))
-                page.StackView.view.replace(null, "EntriesPage.qml");
+                page.Window.window.showHome();
             else
                 errorLabel.text = vault.errorMessage;
         }

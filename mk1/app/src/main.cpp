@@ -40,7 +40,15 @@ int main(int argc, char* argv[]) {
   crusader::gui::AutoLocker autoLocker(vault);
   crusader::gui::SyncController sync(vault, crusader::gui::VaultController::defaultDataDir());
 
+#ifdef Q_OS_ANDROID
+  const bool mobileUi = true;
+#else
+  // Para trabajar en la interfaz de movil sin un movil.
+  const bool mobileUi = qEnvironmentVariableIsSet("CRUSADER_MOBILE_UI");
+#endif
+
   QQmlApplicationEngine engine;
+  engine.rootContext()->setContextProperty("mobileUi", mobileUi);
   engine.rootContext()->setContextProperty("vault", &vault);
   engine.rootContext()->setContextProperty("biometric", &biometric);
   engine.rootContext()->setContextProperty("secretClipboard", &secretClipboard);

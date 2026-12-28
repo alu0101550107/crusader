@@ -1,43 +1,128 @@
 import QtQuick
 import QtQuick.Controls
+import QtCore
 import Crusader
 
 ApplicationWindow {
     id: window
 
-    readonly property bool isMobilePlatform: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    // mobileUi (ver main.cpp): interfaz de movil. En un PC solo se usa para
+    // desarrollarla, en una ventana con forma de telefono.
+    readonly property bool isPhone: Qt.platform.os === "android" || Qt.platform.os === "ios"
+    readonly property bool phoneWindow: mobileUi && !isPhone
+    readonly property real phoneWidth: Math.max(320, Math.min(480, Screen.desktopAvailableWidth * 0.28))
+    readonly property real phoneHeight: Math.min(Screen.desktopAvailableHeight * 0.85, phoneWidth * 19.5 / 9)
 
-    readonly property real minWindowWidth: 320
-    readonly property real maxWindowWidth: 480
-    readonly property real phoneAspectRatio: 19.5 / 9
+    minimumWidth: phoneWindow ? phoneWidth : (mobileUi ? 0 : 820)
+    minimumHeight: phoneWindow ? phoneHeight : (mobileUi ? 0 : 520)
+    maximumWidth: phoneWindow ? phoneWidth : 16777215
+    maximumHeight: phoneWindow ? phoneHeight : 16777215
 
-    width: isMobilePlatform ? undefined : Math.max(minWindowWidth, Math.min(maxWindowWidth, Screen.desktopAvailableWidth * 0.28))
-    height: isMobilePlatform ? undefined : Math.min(Screen.desktopAvailableHeight * 0.85, width * phoneAspectRatio)
-
-    minimumWidth: isMobilePlatform ? undefined : width
-    maximumWidth: isMobilePlatform ? undefined : width
-    minimumHeight: isMobilePlatform ? undefined : height
-    maximumHeight: isMobilePlatform ? undefined : height
-
-    readonly property real referenceWidth: 400
-    readonly property real scaleFactor: Math.max(0.85, Math.min(1.3, width / referenceWidth))
+    readonly property real scaleFactor: mobileUi ? Math.max(0.85, Math.min(1.3, width / 400)) : 1.1
 
     visible: true
     title: "Crusader"
     color: Theme.background
+    palette.placeholderText: "#777777"
 
-    // Gesto/boton "atras" del sistema en Android: por defecto cierra la
-    // app entera. Si hay algo debajo en la pila, en vez de eso se hace
-    // pop() -- exactamente igual que si hubieras pulsado el boton "<" de
-    // la propia pagina. Con la pila a nivel 1 (login/lista principal, que
-    // es un estado "raiz" tras cada replace(null, ...) -- ver
-    // LoginPage.qml, SetupPage.qml, EntriesPage.qml, AddEntryPage.qml) se
-    // deja el comportamiento normal de Android (minimizar/cerrar la app).
-    onClosing: close => {
-        if (stackView.depth > 1) {
-            close.accepted = false;
-            stackView.pop();
+    Settings {
+        id: windowSettings
+        category: "Window"
+    }
+
+    Component.onCompleted: {
+        if (phoneWindow) {
+            width = phoneWidth;
+            height = phoneHeight;
+        } else if (!mobileUi) {
+            width = Math.min(Screen.desktopAvailableWidth, windowSettings.value("width", 1060));
+            height = Math.min(Screen.desktopAvailableHeight, windowSettings.value("height", 700));
+            if (windowSettings.value("maximized", "false").toString() === "true")
+                showMaximized();
         }
+    }
+
+    // En Android, el gesto/boton "atras" del sistema llega aqui y por defecto
+    // cierra la app: si hay algo debajo en la pila, vuelve a eso.
+    onClosing: close => {
+        if (mobileUi) {
+            if (stackView.depth > 1) {
+                close.accepted = false;
+                stackView.pop();
+            }
+            return;
+        }
+        var maximized = visibility === Window.Maximized;
+        windowSettings.setValue("maximized", maximized);
+        if (!maximized) {
+            windowSettings.setValue("width", width);
+            windowSettings.setValue("height", height);
+        }
+    }
+
+    // --- Navegacion ---
+    //
+    // Las paginas piden aqui a donde ir, sin saber si estan en el movil (una
+    // pagina cada vez, en stackView) o en escritorio (dentro de DesktopHome).
+
+    readonly property var desktopHome: !mobileUi && vault.isUnlocked ? stackView.currentItem : null
+
+    // replace(null, ...) vacia la pila: no se puede volver atras desde aqui.
+    function showHome() {
+        stackView.replace(null, mobileUi ? "EntriesPage.qml" : "DesktopHome.qml");
+    }
+    function goBack() {
+        if (desktopHome)
+            desktopHome.goBack();
+        else
+            stackView.pop();
+    }
+    function showSettings() {
+        if (desktopHome)
+            desktopHome.showSettings();
+        else
+            stackView.push("SettingsPage.qml");
+    }
+    function showSync() {
+        if (desktopHome)
+            desktopHome.showSync();
+        else
+            stackView.push("SyncPage.qml");
+    }
+    function showEntry(id) {
+        if (desktopHome)
+            desktopHome.showEntry(id);
+        else
+            stackView.push("EntryDetailPage.qml", {
+                entryId: id
+            });
+    }
+    function newEntry() {
+        if (desktopHome)
+            desktopHome.newEntry();
+        else
+            stackView.push("AddEntryPage.qml");
+    }
+    function editEntry(id) {
+        if (desktopHome)
+            desktopHome.editEntry(id);
+        else
+            stackView.push("AddEntryPage.qml", {
+                editingEntryId: id
+            });
+    }
+    // id vacio si la cuenta es nueva.
+    function entrySaved(id) {
+        if (desktopHome)
+            desktopHome.entrySaved(id);
+        else
+            showHome();
+    }
+    function entryRemoved() {
+        if (desktopHome)
+            desktopHome.closeEntry();
+        else
+            showHome();
     }
 
     // Unico sitio que lleva al login al bloquear, sea con el candado o por
@@ -86,7 +171,6 @@ ApplicationWindow {
         property bool asked: false
         property string errorText: ""
 
-        parent: Overlay.overlay
         title: "Contraseña maestra de la cuenta"
         confirmText: checkTimer.running ? "Comprobando..." : "Continuar"
         confirmEnabled: accountPasswordField.text.length > 0 && !checkTimer.running
