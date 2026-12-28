@@ -36,7 +36,7 @@ template <typename WriteFn>
 void writePem(const std::filesystem::path& path, WriteFn write) {
   std::filesystem::path tmp = path;
   tmp += ".tmp";
-  FilePtr file(std::fopen(tmp.c_str(), "w"));
+  FilePtr file(std::fopen(tmp.string().c_str(), "w"));
   require(file != nullptr, "no se pudo crear el archivo");
   bool ok = write(file.get()) == 1;
   ok = std::fclose(file.release()) == 0 && ok;
@@ -111,7 +111,7 @@ CertificatePaths ensureCertificate(const std::filesystem::path& dataDir) {
 }
 
 std::string certificateFingerprint(const std::filesystem::path& certificate) {
-  FilePtr file(std::fopen(certificate.c_str(), "r"));
+  FilePtr file(std::fopen(certificate.string().c_str(), "r"));
   require(file != nullptr, "no se pudo abrir");
   CertPtr cert(PEM_read_X509(file.get(), nullptr, nullptr, nullptr));
   Bytes digest(SHA256_DIGEST_LENGTH);

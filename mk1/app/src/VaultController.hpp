@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -102,6 +103,7 @@ class VaultController : public QObject {
  signals:
   // El usuario ha cambiado algo (ya guardado en este dispositivo).
   void editedByUser();
+  void entryAdded(const QString& id);
   // Las entradas pueden haber cambiado, por el usuario o al sincronizar.
   void entriesChanged();
   void masterPasswordChanged();
@@ -118,7 +120,7 @@ class VaultController : public QObject {
   crusader::PasswordEntry* findById(const QString& id);
   const crusader::PasswordEntry* findById(const QString& id) const;
 
-  QString vaultPath_;
+  std::filesystem::path vaultPath_;
   PasswordEntryListModel entriesModel_;
   EntryFilterProxyModel entriesProxy_;
   // Incluye las marcas de borrado, que la interfaz nunca ve.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -43,14 +44,14 @@ std::optional<OpenedVault> openVault(const Bytes& sealed, const std::string& mas
 std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const VaultKey& key);
 
 // (Sobre)escribe path de forma atomica: si falla, conserva la version anterior.
-bool saveVault(const std::string& path, const VaultKey& key,
+bool saveVault(const std::filesystem::path& path, const VaultKey& key,
                const std::vector<PasswordEntry>& entries);
 
 // Guarda en path una boveda ya cifrada, por ejemplo recibida del servidor.
 // Falla si no tiene el formato esperado; la contraseña no se comprueba.
-bool saveSealedVault(const std::string& path, const Bytes& sealed);
+bool saveSealedVault(const std::filesystem::path& path, const Bytes& sealed);
 
 // Como openVault(), y tambien std::nullopt si path no se puede leer.
-std::optional<OpenedVault> loadVault(const std::string& path, const std::string& masterPassword);
+std::optional<OpenedVault> loadVault(const std::filesystem::path& path, const std::string& masterPassword);
 
 }  // namespace crusader

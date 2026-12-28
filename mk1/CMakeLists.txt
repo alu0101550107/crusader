@@ -12,7 +12,13 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-add_compile_options(-Wall -Wextra)
+if(MSVC)
+  # Las fuentes estan en UTF-8, y windows.h define macros min/max.
+  add_compile_options(/W3 /utf-8)
+  add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+else()
+  add_compile_options(-Wall -Wextra)
+endif()
 
 if(NOT ANDROID)
   enable_testing()

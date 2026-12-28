@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <algorithm>
-#include <filesystem>
 #include <iterator>
 #include <optional>
 #include <stdexcept>
@@ -32,12 +31,12 @@ QString VaultController::defaultDataDir() {
 }
 
 VaultController::VaultController(const QString& dataDir, QObject* parent)
-    : QObject(parent), vaultPath_(dataDir + "/crusader.vault") {
+    : QObject(parent), vaultPath_(QString(dataDir + "/crusader.vault").toStdU16String()) {
   entriesProxy_.setSourceModel(&entriesModel_);
 }
 
 bool VaultController::vaultExists() const {
-  return std::filesystem::exists(vaultPath_.toStdString());
+  return std::filesystem::exists(vaultPath_);
 }
 
 bool VaultController::createVault(const QString& masterPassword) {
@@ -70,7 +69,7 @@ bool VaultController::unlock(const QString& masterPassword) {
   const std::string password = masterPassword.toStdString();
   std::optional<crusader::OpenedVault> opened;
   try {
-    opened = crusader::loadVault(vaultPath_.toStdString(), password);
+    opened = crusader::loadVault(vaultPath_, password);
   } catch (const std::runtime_error&) {
     setErrorMessage(kOutOfMemory);
     return false;
@@ -87,7 +86,7 @@ bool VaultController::unlock(const QString& masterPassword) {
     // archivo antiguo esta intacto y se reintenta en el proximo desbloqueo.
     try {
       crusader::VaultKey upgraded = crusader::createVaultKey(password);
-      if (crusader::saveVault(vaultPath_.toStdString(), upgraded, entries_)) key_ = upgraded;
+      if (crusader::saveVault(vaultPath_, upgraded, entries_)) key_ = upgraded;
     } catch (const std::runtime_error&) {
     }
   }
@@ -146,6 +145,7 @@ bool VaultController::addEntry(const QString& name, const QString& username,
     return false;
   }
   refreshModel();
+  emit entryAdded(QString::fromStdString(entries_.back().id));
   emit editedByUser();
   return true;
 }
@@ -236,7 +236,7 @@ VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes&
   // mergeEntries con nada solo ordena, para comparar sin que importe el orden.
   localHasMore = merged != crusader::mergeEntries(*remoteEntries, {});
   if (merged != entries_ || masterPassword) {
-    if (!crusader::saveVault(vaultPath_.toStdString(), key, merged)) return MergeResult::SaveFailed;
+    if (!crusader::saveVault(vaultPath_, key, merged)) return MergeResult::SaveFailed;
     entries_ = std::move(merged);
     key_ = key;
     refreshModel();
@@ -246,7 +246,7 @@ VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes&
 }
 
 bool VaultController::importSealed(const crusader::Bytes& sealed) {
-  if (vaultExists() || !crusader::saveSealedVault(vaultPath_.toStdString(), sealed)) return false;
+  if (vaultExists() || !crusader::saveSealedVault(vaultPath_, sealed)) return false;
   emit vaultExistsChanged();
   return true;
 }
@@ -258,7 +258,7 @@ void VaultController::setErrorMessage(const QString& message) {
 }
 
 bool VaultController::persist() {
-  if (!crusader::saveVault(vaultPath_.toStdString(), key_, entries_)) {
+  if (!crusader::saveVault(vaultPath_, key_, entries_)) {
     setErrorMessage("No se pudo guardar la boveda.");
     return false;
   }

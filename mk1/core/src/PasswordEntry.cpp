@@ -1,7 +1,9 @@
 #include "crusader/PasswordEntry.hpp"
 
 #include <algorithm>
-#include <ctime>
+#include <chrono>
+#include <cstdio>
+#include <optional>
 #include <utility>
 
 #include <sodium.h>
@@ -10,12 +12,36 @@ namespace crusader {
 
 namespace {
 
-std::string formatTimestamp(std::time_t time) {
-  std::tm utc{};
-  gmtime_r(&time, &utc);
-  char buf[32];
-  std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &utc);
-  return std::string(buf);
+using std::chrono::sys_seconds;
+
+sys_seconds currentTime() {
+  return std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
+}
+
+std::string formatTimestamp(sys_seconds time) {
+  const auto days = std::chrono::floor<std::chrono::days>(time);
+  const std::chrono::year_month_day date(days);
+  const std::chrono::hh_mm_ss clock(time - days);
+  char buf[64];
+  std::snprintf(buf, sizeof(buf), "%04d-%02u-%02uT%02d:%02d:%02dZ", static_cast<int>(date.year()),
+                static_cast<unsigned>(date.month()), static_cast<unsigned>(date.day()),
+                static_cast<int>(clock.hours().count()), static_cast<int>(clock.minutes().count()),
+                static_cast<int>(clock.seconds().count()));
+  return buf;
+}
+
+std::optional<sys_seconds> parseTimestamp(const std::string& text) {
+  int year = 0, hour = 0, minute = 0, second = 0;
+  unsigned month = 0, day = 0;
+  if (std::sscanf(text.c_str(), "%4d-%2u-%2uT%2d:%2d:%2dZ", &year, &month, &day, &hour, &minute,
+                  &second) != 6) {
+    return std::nullopt;
+  }
+  const std::chrono::year_month_day date{std::chrono::year(year), std::chrono::month(month),
+                                         std::chrono::day(day)};
+  if (!date.ok()) return std::nullopt;
+  return std::chrono::sys_days(date) + std::chrono::hours(hour) + std::chrono::minutes(minute) +
+         std::chrono::seconds(second);
 }
 
 }  // namespace
@@ -62,7 +88,7 @@ std::string generateEntryId() {
   return std::string(hex);
 }
 
-std::string currentTimestamp() { return formatTimestamp(std::time(nullptr)); }
+std::string currentTimestamp() { return formatTimestamp(currentTime()); }
 
 PasswordEntry makeEntry(std::string name, std::string username, std::string password,
                          std::string url, std::string notes) {
@@ -79,10 +105,9 @@ PasswordEntry makeEntry(std::string name, std::string username, std::string pass
 }
 
 void touch(PasswordEntry& entry) {
-  std::time_t next = std::time(nullptr);
-  std::tm previous{};
-  if (strptime(entry.updatedAt.c_str(), "%Y-%m-%dT%H:%M:%SZ", &previous) != nullptr) {
-    next = std::max(next, timegm(&previous) + 1);
+  sys_seconds next = currentTime();
+  if (auto previous = parseTimestamp(entry.updatedAt)) {
+    next = std::max(next, *previous + std::chrono::seconds(1));
   }
   entry.updatedAt = formatTimestamp(next);
 }

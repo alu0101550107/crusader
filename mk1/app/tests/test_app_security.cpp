@@ -127,14 +127,12 @@ void testClipboard() {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  // Antes de crear VaultController: nunca debe tocar la boveda real.
   QTemporaryDir dataDir;
-  qputenv("XDG_DATA_HOME", dataDir.path().toUtf8());
   QGuiApplication app(argc, argv);
 
   try {
     check(dataDir.isValid() && crusader::init(), "preparacion");
-    VaultController vault;
+    VaultController vault(dataDir.path());
     check(vault.createVault("maestra"), "createVault");
     testMasterPasswordCheck(vault);
     testEditAndRemove(vault);

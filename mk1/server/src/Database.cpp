@@ -125,7 +125,7 @@ class Database::Transaction {
 };
 
 Database::Database(const std::filesystem::path& path) {
-  if (sqlite3_open(path.c_str(), &db_) != SQLITE_OK) {
+  if (sqlite3_open(reinterpret_cast<const char*>(path.u8string().c_str()), &db_) != SQLITE_OK) {
     std::string message = sqlite3_errmsg(db_);
     sqlite3_close(db_);
     throw std::runtime_error("No se pudo abrir " + path.string() + ": " + message);

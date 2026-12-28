@@ -1,6 +1,12 @@
 #include "AutoLocker.hpp"
 
+#include <QtGlobal>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 #include <QEvent>
 #include <QGuiApplication>
@@ -12,13 +18,17 @@ namespace crusader::gui {
 
 namespace {
 
-// CLOCK_BOOTTIME y no QElapsedTimer/steady_clock: esos se paran mientras el
+// No sirven QElapsedTimer/steady_clock: se pueden parar mientras el
 // dispositivo duerme, justo el tiempo que mas interesa contar aqui.
 std::chrono::milliseconds now() {
+#ifdef Q_OS_WIN
+  return std::chrono::milliseconds(GetTickCount64());
+#else
   timespec ts{};
   clock_gettime(CLOCK_BOOTTIME, &ts);
   return std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::seconds(ts.tv_sec) + std::chrono::nanoseconds(ts.tv_nsec));
+#endif
 }
 
 bool isUserActivity(const QObject* watched, QEvent::Type type) {

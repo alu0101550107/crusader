@@ -1,12 +1,16 @@
 #include "crusader/VaultFile.hpp"
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <cerrno>
+#endif
+
+#include <algorithm>
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -99,43 +103,62 @@ std::optional<std::vector<PasswordEntry>> decryptEntries(const ParsedVault& pars
   return entries;
 }
 
-bool writeAll(int fd, const Bytes& data) {
-  std::size_t written = 0;
-  while (written < data.size()) {
+// Escribe data en path y espera a que este en el disco.
+bool writeAndFlush(const std::filesystem::path& path, const Bytes& data) {
+#ifdef _WIN32
+  HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                            FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return false;
+  DWORD written = 0;
+  bool ok = WriteFile(file, data.data(), static_cast<DWORD>(data.size()), &written, nullptr) &&
+            written == data.size() && FlushFileBuffers(file);
+  return CloseHandle(file) && ok;
+#else
+  int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
+  if (fd < 0) return false;
+  bool ok = true;
+  for (std::size_t written = 0; ok && written < data.size();) {
     ssize_t n = ::write(fd, data.data() + written, data.size() - written);
-    if (n < 0) {
-      if (errno == EINTR) continue;
-      return false;
+    if (n >= 0) {
+      written += static_cast<std::size_t>(n);
+    } else {
+      ok = errno == EINTR;
     }
-    written += static_cast<std::size_t>(n);
   }
-  return true;
+  ok = ok && ::fsync(fd) == 0;
+  return ::close(fd) == 0 && ok;
+#endif
 }
 
-// Sustituye path por data de forma atomica: escribe un temporal al lado, lo
-// fuerza a disco y lo renombra encima. Si algo falla a medias (sin espacio,
-// cierre de la app, apagon), path conserva la version anterior intacta.
-bool writeFileAtomically(const std::string& path, const Bytes& data) {
-  const std::string tmpPath = path + ".tmp";
-  int fd = ::open(tmpPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
-  if (fd < 0) return false;
-
-  bool ok = writeAll(fd, data) && ::fsync(fd) == 0;
-  ok = (::close(fd) == 0) && ok;
-  if (!ok || std::rename(tmpPath.c_str(), path.c_str()) != 0) {
-    ::unlink(tmpPath.c_str());
-    return false;
-  }
-
-  // El rename en si tambien tiene que llegar a disco. Si esto falla, el
-  // archivo ya esta guardado y es valido: no se trata como error.
-  std::string dir = std::filesystem::path(path).parent_path().string();
-  int dirFd = ::open(dir.empty() ? "." : dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (dirFd >= 0) {
-    ::fsync(dirFd);
-    ::close(dirFd);
+// Pone from en el lugar de to de una vez, y espera a que este en el disco.
+bool replaceFile(const std::filesystem::path& from, const std::filesystem::path& to) {
+#ifdef _WIN32
+  return MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+#else
+  std::error_code ec;
+  std::filesystem::rename(from, to, ec);
+  if (ec) return false;
+  // Si esto falla, el archivo ya esta en su sitio y es valido: no es un error.
+  std::filesystem::path dir = to.has_parent_path() ? to.parent_path() : ".";
+  int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (fd >= 0) {
+    ::fsync(fd);
+    ::close(fd);
   }
   return true;
+#endif
+}
+
+// Sustituye path por data de forma atomica: escribe un temporal al lado y lo
+// renombra encima. Si algo falla a medias (sin espacio, cierre de la app,
+// apagon), path conserva la version anterior intacta.
+bool writeFileAtomically(const std::filesystem::path& path, const Bytes& data) {
+  std::filesystem::path tmp = path;
+  tmp += ".tmp";
+  if (writeAndFlush(tmp, data) && replaceFile(tmp, path)) return true;
+  std::error_code ignored;
+  if (std::filesystem::is_regular_file(tmp, ignored)) std::filesystem::remove(tmp, ignored);
+  return false;
 }
 
 }  // namespace
@@ -191,16 +214,16 @@ std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const V
   return decryptEntries(*parsed, key.key);
 }
 
-bool saveVault(const std::string& path, const VaultKey& key,
+bool saveVault(const std::filesystem::path& path, const VaultKey& key,
                const std::vector<PasswordEntry>& entries) {
   return writeFileAtomically(path, sealVault(key, entries));
 }
 
-bool saveSealedVault(const std::string& path, const Bytes& sealed) {
+bool saveSealedVault(const std::filesystem::path& path, const Bytes& sealed) {
   return parse(sealed).has_value() && writeFileAtomically(path, sealed);
 }
 
-std::optional<OpenedVault> loadVault(const std::string& path, const std::string& masterPassword) {
+std::optional<OpenedVault> loadVault(const std::filesystem::path& path, const std::string& masterPassword) {
   std::ifstream in(path, std::ios::binary);
   if (!in) return std::nullopt;
   Bytes sealed((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());

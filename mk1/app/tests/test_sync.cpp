@@ -173,9 +173,11 @@ void testNewDeviceAndEdits() {
   Pair p;
   check(p.laptop.names() == QStringList{"GitHub"}, "el portatil deberia tener las cuentas");
   check(p.server.revision("ana") == 1, "entrar sin cambios no deberia subir nada");
+#ifndef Q_OS_WIN  // Alli los permisos van por ACL: hereda los de la carpeta del usuario.
   check(QFile::permissions(p.phone.dir.filePath("sync.json")) ==
             (QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser),
         "el token solo deberia poder leerlo el usuario");
+#endif
 
   // Un cambio se sube solo.
   check(p.laptop.vault->addEntry("Steam", "", "b", "", ""), "addEntry");

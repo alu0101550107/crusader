@@ -32,6 +32,10 @@ if(ANDROID)
     INTERFACE_INCLUDE_DIRECTORIES "${_sodium_root}/include"
   )
   target_link_libraries(crusader_core PUBLIC crusader_sodium)
+elseif(WIN32)
+  # De vcpkg.
+  find_package(unofficial-sodium CONFIG REQUIRED)
+  target_link_libraries(crusader_core PUBLIC unofficial-sodium::sodium)
 else()
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(SODIUM REQUIRED IMPORTED_TARGET libsodium)
