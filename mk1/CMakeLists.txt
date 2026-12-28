@@ -24,8 +24,14 @@ endif()
 # para el build de Android.
 option(CRUSADER_BUILD_APP "Compilar la app Qt Quick (escritorio o Android)" OFF)
 
+option(CRUSADER_BUILD_SERVER "Compilar el servidor de sincronizacion" OFF)
+
 add_subdirectory(core)
 
 if(CRUSADER_BUILD_APP)
   add_subdirectory(app)
+endif()
+
+if(CRUSADER_BUILD_SERVER)
+  add_subdirectory(server)
 endif()

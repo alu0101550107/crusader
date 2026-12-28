@@ -1,0 +1,46 @@
+name: Servidor
+
+on:
+  push:
+    paths: ["mk1/server/**", "mk1/protocol/**", ".github/workflows/server.yml"]
+  pull_request:
+    paths: ["mk1/server/**", "mk1/protocol/**", ".github/workflows/server.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mk1/server
+    env:
+      TAILSCALE_IP: 127.0.0.1
+      CRUSADER_PUBLIC_HOST: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construir la imagen (incluye los tests)
+        run: docker compose build
+      - name: Arrancar
+        run: docker compose up -d --wait --wait-timeout 90
+      - name: Comprobar TLS, invitaciones y persistencia
+        run: |
+          set -euo pipefail
+          served() {
+            openssl s_client -connect 127.0.0.1:8443 -tls1_3 </dev/null 2>/dev/null \
+              | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2 | tr -d : | tr A-F a-f
+          }
+          before=$(served)
+          docker compose exec -T crusader crusader_server invite ana > invite.txt
+          grep -qE "^crusader://localhost:8443/[0-9a-f]{32}\?fp=${before}$" invite.txt
+          test "$(docker compose exec -T crusader id -u)" = 10001
+          docker compose up -d --force-recreate --wait --wait-timeout 90
+          test "$(served)" = "$before"
+          docker compose exec -T crusader crusader_server users | grep -q '^ana '
+          docker image inspect crusader-server --format 'Tamaño: {{.Size}} bytes'
+          docker stats --no-stream
+      - name: Registro del contenedor
+        if: always()
+        run: docker compose logs

@@ -1,0 +1,28 @@
+services:
+  crusader:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    image: crusader-server
+    restart: unless-stopped
+    environment:
+      CRUSADER_PUBLIC_HOST: ${CRUSADER_PUBLIC_HOST:?Falta en .env}
+      CRUSADER_PUBLIC_PORT: "8443"
+    ports:
+      # Solo en la IP de Tailscale: ni la red local ni internet llegan.
+      - "${TAILSCALE_IP:?Falta en .env}:8443:8443"
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+
+volumes:
+  data:

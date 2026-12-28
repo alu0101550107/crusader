@@ -43,7 +43,7 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 
 - [x] Bloqueo automático, portapapeles y guardado seguro
 - [x] Formato 2 y fusión de bóvedas
-- [ ] Servidor: solo almacenará bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
+- [x] [Servidor](mk1/server/README.md): solo almacena bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
 - [ ] Sincronización en la app
 - [ ] Cambiar la contraseña maestra
 - [ ] Exportar e importar
@@ -57,6 +57,8 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 mk1/
   core/     Cripto, formato de archivo y fusión. Sin Qt: se compila y prueba solo
   app/      Interfaz Qt Quick/QML (VaultController expone core/ a QML)
+  server/   Servidor de sincronización (Boost.Asio + SQLite) y su Docker
+  protocol/ Mensajes entre la app y el servidor
   third_party/
     libsodium-android/   libsodium precompilado para Android arm64-v8a
     nlohmann_json/       JSON for Modern C++ (header-only)
