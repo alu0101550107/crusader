@@ -98,6 +98,11 @@ if [ -z "${JAVA17_HOME:-}" ] || [ ! -x "$JAVA17_HOME/bin/java" ]; then
 fi
 echo "    JDK 17 (para empaquetar): $JAVA17_HOME"
 
+# Siempre la misma clave de firma (debug.keystore): si XDG_CONFIG_HOME esta
+# definido, Gradle usa otra en ~/.config/.android, y Android rechaza instalar
+# el APK encima de uno firmado con la primera.
+export ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+
 # --- Configurar ---
 echo "==> Configurando el proyecto con CMake..."
 cmake -S "$SCRIPT_DIR" -B "$BUILD_DIR" \
