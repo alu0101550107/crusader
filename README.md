@@ -4,7 +4,7 @@
 
 # Crusader
 
-Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrito en C++/Qt 6. La bóveda es un único archivo cifrado que vive en el almacenamiento privado de la app.
+Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La bóveda es un único archivo cifrado que vive en el almacenamiento privado de la app.
 
 > **En desarrollo.** La app funciona sin conexión. Si quieres, sincroniza tus dispositivos a través de un [servidor propio](mk1/server/README.md) que solo recibe la bóveda ya cifrada.
 
@@ -14,6 +14,7 @@ Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrit
 - Generador de contraseñas.
 - Sincronización entre dispositivos, también si se editan sin conexión.
 - Desbloqueo con huella (Android).
+- Interfaz propia para PC, con la lista y el detalle a la vista.
 - Colores personalizables.
 
 ## Seguridad
@@ -29,7 +30,7 @@ Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrit
 - La contraseña maestra no se guarda en disco. Solo si activas la huella se guarda una copia, cifrada con una clave del Android Keystore que exige tu huella.
 - Bloqueo automático tras 5 minutos sin uso o 1 minuto en segundo plano.
 - Las contraseñas copiadas se borran del portapapeles a los 30 segundos. Si Android congela la app en segundo plano, el borrado se retrasa hasta que vuelva a ejecutarse. El historial propio de algunos teclados, como Gboard, es aparte y la app no puede borrarlo: conviene desactivarlo.
-- Capturas de pantalla bloqueadas en Android.
+- Capturas de pantalla bloqueadas en Android. En PC no se bloquean.
 - Guardado atómico: si falla a medias, se conserva la versión anterior.
 
 **Al sincronizar**
@@ -52,7 +53,7 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 - [x] Formato 2 y fusión de bóvedas
 - [x] [Servidor](mk1/server/README.md): solo almacena bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
 - [x] Sincronización en la app
-- [ ] Interfaz de escritorio, con versiones para Linux y Windows
+- [x] Interfaz de escritorio, con versiones para Linux y Windows
 - [ ] Cambiar la contraseña maestra
 - [ ] Exportar e importar
 - [ ] Ver el historial de una entrada
@@ -80,6 +81,22 @@ mk1/
 
 Se sincroniza al desbloquear, tras cada cambio, al volver a la app y cada minuto mientras está abierta.
 
+## En el PC
+
+- **Linux:** `Crusader-<versión>-x86_64.AppImage`. Dale permiso de ejecución y ábrelo. Necesita glibc 2.35 o posterior (Ubuntu 22.04, Debian 13, Fedora 36...).
+- **Windows 10 (1809) o posterior:** `Crusader-<versión>-windows-x64.exe`. Se instala solo para tu usuario, sin permisos de administrador. No está firmado, así que Windows puede avisar de que el editor es desconocido.
+
+GitHub Actions los genera con cada cambio (*Actions → Escritorio → Artifacts*).
+
+| Atajo | Acción |
+|---|---|
+| `Ctrl+F` | Buscar |
+| `Ctrl+N` | Cuenta nueva |
+| `Ctrl+L` | Bloquear |
+| `Esc` | Volver |
+
+La bóveda está en `~/.local/share/Crusader/crusader` en Linux y en `%APPDATA%\Crusader\crusader` en Windows. Desinstalar la app no la borra.
+
 ## Compilar
 
 Todos los comandos se ejecutan desde `mk1/`.
@@ -99,6 +116,8 @@ cmake -S . -B build -DCRUSADER_BUILD_APP=ON
 cmake --build build
 ./build/app/crusader_app
 ```
+
+Con `CRUSADER_MOBILE_UI=1` se abre con la interfaz del móvil. Los paquetes salen de `app/linux/package.sh` y `app/windows/package.ps1`; todos los pasos están en [desktop.yml](.github/workflows/desktop.yml).
 
 **Android** (requiere Qt para Android, Android SDK/NDK y JDK 17; ver `build_mobile.sh`):
 
