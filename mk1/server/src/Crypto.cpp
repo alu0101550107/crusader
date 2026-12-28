@@ -1,5 +1,6 @@
 #include "Crypto.hpp"
 
+#include <openssl/bio.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -7,7 +8,6 @@
 #include <openssl/sha.h>
 #include <openssl/x509.h>
 
-#include <cstdio>
 #include <memory>
 #include <stdexcept>
 
@@ -25,7 +25,8 @@ struct Deleter {
 using KeyPtr = std::unique_ptr<EVP_PKEY, Deleter<EVP_PKEY_free>>;
 using CertPtr = std::unique_ptr<X509, Deleter<X509_free>>;
 using NamePtr = std::unique_ptr<X509_NAME, Deleter<X509_NAME_free>>;
-using FilePtr = std::unique_ptr<std::FILE, Deleter<std::fclose>>;
+// BIO y no FILE*: en Windows, OpenSSL no puede usar los FILE* del programa.
+using BioPtr = std::unique_ptr<BIO, Deleter<BIO_free_all>>;
 
 void require(bool ok, const char* what) {
   if (!ok) throw std::runtime_error(std::string("Certificado TLS: ") + what);
@@ -36,10 +37,10 @@ template <typename WriteFn>
 void writePem(const std::filesystem::path& path, WriteFn write) {
   std::filesystem::path tmp = path;
   tmp += ".tmp";
-  FilePtr file(std::fopen(tmp.string().c_str(), "w"));
+  BioPtr file(BIO_new_file(tmp.string().c_str(), "w"));
   require(file != nullptr, "no se pudo crear el archivo");
-  bool ok = write(file.get()) == 1;
-  ok = std::fclose(file.release()) == 0 && ok;
+  bool ok = write(file.get()) == 1 && BIO_flush(file.get()) == 1;
+  file.reset();
   require(ok, "no se pudo escribir el archivo");
   std::filesystem::rename(tmp, path);
 }
@@ -103,17 +104,17 @@ CertificatePaths ensureCertificate(const std::filesystem::path& dataDir) {
               X509_sign(cert.get(), key.get(), EVP_sha256()) > 0,
           "no se pudo generar");
 
-  writePem(paths.privateKey, [&](std::FILE* f) {
-    return PEM_write_PrivateKey(f, key.get(), nullptr, nullptr, 0, nullptr, nullptr);
+  writePem(paths.privateKey, [&](BIO* f) {
+    return PEM_write_bio_PrivateKey(f, key.get(), nullptr, nullptr, 0, nullptr, nullptr);
   });
-  writePem(paths.certificate, [&](std::FILE* f) { return PEM_write_X509(f, cert.get()); });
+  writePem(paths.certificate, [&](BIO* f) { return PEM_write_bio_X509(f, cert.get()); });
   return paths;
 }
 
 std::string certificateFingerprint(const std::filesystem::path& certificate) {
-  FilePtr file(std::fopen(certificate.string().c_str(), "r"));
+  BioPtr file(BIO_new_file(certificate.string().c_str(), "r"));
   require(file != nullptr, "no se pudo abrir");
-  CertPtr cert(PEM_read_X509(file.get(), nullptr, nullptr, nullptr));
+  CertPtr cert(PEM_read_bio_X509(file.get(), nullptr, nullptr, nullptr));
   Bytes digest(SHA256_DIGEST_LENGTH);
   require(cert && X509_digest(cert.get(), EVP_sha256(), digest.data(), nullptr) == 1,
           "no se pudo leer");

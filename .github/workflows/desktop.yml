@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends \
-            ninja-build libsodium-dev libsqlite3-dev libssl-dev libgl-dev libegl-dev libxkbcommon-dev \
+            ninja-build python3-venv libsodium-dev libsqlite3-dev libssl-dev libgl-dev libegl-dev libxkbcommon-dev \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
             libxcb-render-util0 libxcb-shape0 libxcb-randr0 libxcb-xinerama0 libxcb-xkb1 \
             libwayland-client0 libwayland-cursor0 libwayland-egl1 libdbus-1-3 libfontconfig1 \
@@ -44,8 +44,8 @@ jobs:
       - name: Qt y Boost
         if: steps.deps.outputs.cache-hit != 'true'
         run: |
-          pip install -q "$AQT"
-          python -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O ~/deps/qt
+          python3 -m venv ~/aqt && ~/aqt/bin/pip install -q "$AQT"
+          ~/aqt/bin/python -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O ~/deps/qt
           # El de Ubuntu 22.04 es demasiado antiguo para el servidor.
           curl -fsSL --retry 3 -o boost.tar.gz https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
           echo "$BOOST_SHA256  boost.tar.gz" | sha256sum --check
