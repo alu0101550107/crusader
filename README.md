@@ -27,7 +27,7 @@ Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrit
 
 - La contraseña maestra no se guarda en disco. Solo si activas la huella se guarda una copia, cifrada con una clave del Android Keystore que exige tu huella.
 - Bloqueo automático tras 5 minutos sin uso o 1 minuto en segundo plano.
-- Las contraseñas copiadas se borran del portapapeles a los 30 segundos. Si Android congela la app en segundo plano, el borrado se retrasa hasta que vuelva a ejecutarse.
+- Las contraseñas copiadas se borran del portapapeles a los 30 segundos. Si Android congela la app en segundo plano, el borrado se retrasa hasta que vuelva a ejecutarse. El historial propio de algunos teclados, como Gboard, es aparte y la app no puede borrarlo: conviene desactivarlo.
 - Capturas de pantalla bloqueadas en Android.
 - Guardado atómico: si falla a medias, se conserva la versión anterior.
 
@@ -49,6 +49,7 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 - [ ] Exportar e importar
 - [ ] Ver el historial de una entrada
 - [ ] Opciones del generador
+- [ ] Autorrelleno de Android, para no depender del portapapeles
 
 ## Estructura
 
