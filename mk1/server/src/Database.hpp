@@ -98,6 +98,9 @@ class Database {
   // std::nullopt si otro dispositivo guardo antes.
   std::optional<std::int64_t> storeVault(const Device& device, std::int64_t baseRevision,
                                          const Bytes& data);
+  // Deja solo la version actual, y sin rastro de las demas en el archivo.
+  // false, sin borrar nada, si revision no es la actual.
+  bool deleteOldVaults(std::int64_t userId, std::int64_t revision);
 
  private:
   class Statement;

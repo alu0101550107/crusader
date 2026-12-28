@@ -359,6 +359,38 @@ void testNoSecretsOnDisk() {
         "ni codigos ni tokens deberian estar en claro");
 }
 
+void testDeleteOldVaults() {
+  TempDir dir;
+  Database db(dir.path / "crusader.db");
+  auto enroll = [&](const char* user) {
+    return db.enroll(db.createCode(db.createUserIfMissing(user), 60).secret, "movil")
+        .enrollment->device;
+  };
+  Device ana = enroll("ana");
+  Device luis = enroll("luis");
+  db.storeVault(ana, 0, bytes("version-antigua-de-ana"));
+  db.storeVault(ana, 1, bytes("version-actual-de-ana"));
+  db.storeVault(luis, 0, bytes("primera-de-luis"));
+  db.storeVault(luis, 1, bytes("segunda-de-luis"));
+
+  check(!db.deleteOldVaults(ana.userId, 1) && !db.deleteOldVaults(ana.userId, 3) &&
+            db.revisions(ana.userId).size() == 2,
+        "solo a partir de la version actual");
+  check(db.deleteOldVaults(ana.userId, 2) && db.revisions(ana.userId).size() == 1 &&
+            db.currentVault(ana.userId).data == bytes("version-actual-de-ana"),
+        "deberia quedar solo la actual");
+  check(db.revisions(luis.userId).size() == 2, "sin tocar otras cuentas");
+
+  std::string content;
+  for (const char* name : {"crusader.db", "crusader.db-wal"}) {
+    std::ifstream in(dir.path / name, std::ios::binary);
+    content.append((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  }
+  check(content.find("version-actual-de-ana") != std::string::npos &&
+            content.find("version-antigua-de-ana") == std::string::npos,
+        "lo borrado no deberia seguir en el disco");
+}
+
 void testCertificateIsStable() {
   TempDir dir;
   CertificatePaths first = ensureCertificate(dir.path);
@@ -384,6 +416,7 @@ int main() {
   try {
     testDatabaseRules();
     testNoSecretsOnDisk();
+    testDeleteOldVaults();
     testCertificateIsStable();
     testEnrollAndSync();
     testUsersAreIsolated();

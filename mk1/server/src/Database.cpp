@@ -135,6 +135,7 @@ Database::Database(const std::filesystem::path& path) {
     exec("PRAGMA journal_mode = WAL");
     exec("PRAGMA synchronous = FULL");
     exec("PRAGMA foreign_keys = ON");
+    exec("PRAGMA secure_delete = ON");
 
     Transaction transaction(*this);
     std::int64_t version = 0;
@@ -311,6 +312,18 @@ std::optional<std::int64_t> Database::storeVault(const Device& device, std::int6
       .step();
   transaction.commit();
   return revision;
+}
+
+bool Database::deleteOldVaults(std::int64_t userId, std::int64_t revision) {
+  {
+    Transaction transaction(*this);
+    if (revision == 0 || currentRevision(userId) != revision) return false;
+    Statement(db_, "DELETE FROM vaults WHERE user_id = ? AND revision < ?", userId, revision).step();
+    transaction.commit();
+  }
+  // El WAL todavia conserva las paginas de antes.
+  exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  return true;
 }
 
 }  // namespace crusader::server

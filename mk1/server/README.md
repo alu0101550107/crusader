@@ -64,6 +64,8 @@ docker compose exec crusader rm /data/ana.vault
 
 El archivo sigue cifrado: es un `crusader.vault` normal, que se abre con la contraseña maestra que tuviera entonces.
 
+Cada persona puede borrar desde la app las versiones anteriores a la actual, por ejemplo tras cambiar su contraseña maestra. Las copias de seguridad que hayas hecho de la máquina no cambian.
+
 ## Copias de seguridad
 
 Todo está en el volumen `data`: la base de datos y el certificado (`cert.pem` y `key.pem`). **Si se pierde el certificado hay que volver a invitar a todos los dispositivos.** Una copia de la máquina entera desde Proxmox lo incluye todo.

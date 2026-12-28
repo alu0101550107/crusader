@@ -144,6 +144,15 @@ Reply handleRequest(Database& db, MessageType type, const Bytes& payload, const 
       std::cout << "Dispositivo " << id << " de " << device.userName << " revocado" << std::endl;
       return {MessageType::Done, {}};
     }
+    case MessageType::DeleteOldVaults: {
+      auto revision = static_cast<std::int64_t>(in.u64());
+      in.finish();
+      if (!db.deleteOldVaults(device.userId, revision)) {
+        throw RequestError(ErrorCode::BadRequest, "Esa no es la version actual");
+      }
+      std::cout << "Versiones antiguas de " << device.userName << " borradas" << std::endl;
+      return {MessageType::Done, {}};
+    }
     default:
       throw RequestError(ErrorCode::BadRequest, "Peticion desconocida");
   }

@@ -41,6 +41,9 @@ enum class MessageType : std::uint8_t {
   ListDevices = 6,
   // u64 id -> Done
   RevokeDevice = 7,
+  // u64 revision -> Done. Borra las versiones anteriores a esa, que tiene que
+  // ser la actual.
+  DeleteOldVaults = 8,
 
   // --- Respuestas ---
   // u64 id del dispositivo, str usuario, blob token
