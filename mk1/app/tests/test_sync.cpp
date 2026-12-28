@@ -1,6 +1,7 @@
 #include <QAbstractItemModel>
 #include <QFile>
 #include <QGuiApplication>
+#include <QSslSocket>
 #include <QTemporaryDir>
 #include <QThread>
 #include <functional>
@@ -351,6 +352,11 @@ int main(int argc, char* argv[]) {
       {"bloqueo", testLockDuringSync},
   };
   crusader::init();
+  // Schannel, la alternativa en Windows, no tiene TLS 1.3 en Windows 10.
+  if (QSslSocket::activeBackend() != "openssl") {
+    std::cerr << "Qt no usa OpenSSL para TLS" << std::endl;
+    return 1;
+  }
   for (const auto& [name, test] : tests) {
     if (!only.empty() && only != name) continue;
     try {

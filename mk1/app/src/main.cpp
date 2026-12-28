@@ -1,3 +1,4 @@
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -23,6 +24,8 @@ int main(int argc, char* argv[]) {
   QQuickStyle::setStyle("Basic");
 
   QGuiApplication app(argc, argv);
+  // La fuente de Theme.qml no viene con la app: si falta, otra monoespaciada.
+  QFont::insertSubstitutions("JetBrains Mono", {"Consolas", "DejaVu Sans Mono", "monospace"});
   QGuiApplication::setOrganizationName("Crusader");
   QGuiApplication::setApplicationName("crusader");
   // En Wayland, el icono que enseña la barra de tareas del sistema no sale
@@ -30,7 +33,7 @@ int main(int argc, char* argv[]) {
   // p.ej. Alt+Tab de Qt) -- el compositor busca un .desktop instalado cuyo
   // nombre coincida con el app_id de la ventana. Este setDesktopFileName
   // fija ese app_id a "crusader", que tiene que coincidir con el nombre
-  // del archivo crusader.desktop (ver el comentario en ese archivo).
+  // del archivo crusader.desktop.
   QGuiApplication::setDesktopFileName("crusader");
   app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Crusader/qml/assets/crusader_icon.png")));
 

@@ -1,0 +1,164 @@
+name: Escritorio
+
+on:
+  push:
+    paths: ["mk1/**", "!mk1/**.md", ".github/workflows/desktop.yml"]
+  pull_request:
+    paths: ["mk1/**", "!mk1/**.md", ".github/workflows/desktop.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: 6.11.1
+  AQT: aqtinstall==3.3.0
+
+jobs:
+  linux:
+    # La mas antigua disponible, para que el AppImage funcione en mas sistemas.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      BOOST_SHA256: 3621533e820dcab1e8012afd583c0c73cf0f77694952b81352bf38c1488f9cb4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends \
+            ninja-build libsodium-dev libsqlite3-dev libssl-dev libgl-dev libegl-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-randr0 libxcb-xinerama0 libxcb-xkb1 \
+            libwayland-client0 libwayland-cursor0 libwayland-egl1 libdbus-1-3 libfontconfig1 \
+            xvfb x11-utils imagemagick fonts-dejavu-core
+      - uses: actions/cache@v4
+        with:
+          path: ~/deps
+          key: linux-qt${{ env.QT_VERSION }}-boost1.88-1
+        id: deps
+      - name: Qt y Boost
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          pip install -q "$AQT"
+          python -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O ~/deps/qt
+          # El de Ubuntu 22.04 es demasiado antiguo para el servidor.
+          curl -fsSL --retry 3 -o boost.tar.gz https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
+          echo "$BOOST_SHA256  boost.tar.gz" | sha256sum --check
+          tar -xzf boost.tar.gz -C ~/deps boost_1_88_0/boost
+          rm boost.tar.gz
+      - name: Compilar
+        run: |
+          echo "$HOME/deps/qt/$QT_VERSION/gcc_64/bin" >> "$GITHUB_PATH"
+          cmake -S mk1 -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$HOME/deps/qt/$QT_VERSION/gcc_64" -DBOOST_INCLUDE_DIR="$HOME/deps/boost_1_88_0" \
+            -DCRUSADER_BUILD_APP=ON -DCRUSADER_BUILD_SERVER=ON
+          cmake --build build
+      - name: Tests
+        run: ctest --test-dir build --output-on-failure -j4
+      - name: AppImage
+        run: mk1/app/linux/package.sh build dist
+      - name: Probar el AppImage
+        run: |
+          set -euo pipefail
+          # Sin el Qt de la compilacion: solo vale lo que lleva dentro.
+          mv ~/deps/qt ~/deps/qt-off
+          trap 'mv ~/deps/qt-off ~/deps/qt' EXIT
+          app="$PWD/$(ls dist/*.AppImage)"
+          mkdir -p shots run && cd run
+          "$app" --appimage-extract >/dev/null
+          ls squashfs-root/usr/lib/libssl.so.3 squashfs-root/usr/lib/libcrypto.so.3 \
+            squashfs-root/usr/plugins/platforms/libqwayland.so
+          # La sincronizacion, con las bibliotecas empaquetadas.
+          LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" QT_PLUGIN_PATH="$PWD/squashfs-root/usr/plugins" \
+            QT_QPA_PLATFORM=offscreen ../build/app/crusader_app_sync_tests
+          export HOME="$PWD/home" QT_QPA_PLATFORM=xcb QT_FORCE_STDERR_LOGGING=1; mkdir -p "$HOME"
+          xvfb-run -s "-screen 0 1280x800x24" bash -c '
+            "$0" --appimage-extract-and-run > app.log 2>&1 & pid=$!
+            sleep 10; import -window root ../shots/linux.png
+            kill -0 $pid; xwininfo -root -tree | grep -i crusader; kill $pid' "$app" || { cat app.log; exit 1; }
+          cat app.log
+          ! grep -E "is not installed|failed to load|Cannot|ReferenceError|TypeError" app.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux
+          path: |
+            dist/
+            shots/
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      TRIPLET: x64-windows-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            C:\deps\qt
+            ~\AppData\Local\vcpkg\archives
+          key: windows-qt${{ env.QT_VERSION }}-1
+      - name: Dependencias
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet $env:TRIPLET --host-triplet $env:TRIPLET `
+            libsodium openssl sqlite3 boost-asio boost-beast
+          if (-not (Test-Path "C:\deps\qt\$env:QT_VERSION")) {
+            pip install -q $env:AQT
+            python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O C:\deps\qt
+          }
+          "C:\deps\qt\$env:QT_VERSION\msvc2022_64\bin" >> $env:GITHUB_PATH
+          "$env:VCPKG_INSTALLATION_ROOT\installed\$env:TRIPLET\bin" >> $env:GITHUB_PATH
+      - name: Compilar
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S mk1 -B build -G "Visual Studio 17 2022" -A x64 `
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
+            "-DVCPKG_TARGET_TRIPLET=$env:TRIPLET" "-DVCPKG_HOST_TRIPLET=$env:TRIPLET" `
+            "-DVCPKG_INSTALLED_DIR=$env:VCPKG_INSTALLATION_ROOT\installed" `
+            "-DCMAKE_PREFIX_PATH=C:/deps/qt/$env:QT_VERSION/msvc2022_64" `
+            -DCRUSADER_BUILD_APP=ON -DCRUSADER_BUILD_SERVER=ON
+          cmake --build build --config Release --parallel
+      - name: Tests
+        run: ctest --test-dir build -C Release --output-on-failure -j4
+      - name: Instalador
+        run: mk1\app\windows\package.ps1 build dist
+      - name: Probar el instalador
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $shots = (New-Item -ItemType Directory shots).FullName
+          $setup = (Get-Item dist\*.exe).FullName
+          $target = "$env:RUNNER_TEMP\instalada"
+          $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$target`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "El instalador ha fallado: $($p.ExitCode)" }
+          # Sin Qt ni vcpkg en el PATH: solo vale lo que ha instalado.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_FORCE_STDERR_LOGGING = "1"
+          $app = Start-Process "$target\Crusader.exe" -PassThru -RedirectStandardError app.log
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen(0, 0, 0, 0, $bitmap.Size)
+          $bitmap.Save("$shots\windows.png")
+          Get-Content app.log
+          if ($app.HasExited) { throw "La app se ha cerrado: $($app.ExitCode)" }
+          $app.Refresh()
+          if ($app.MainWindowHandle -eq 0) { throw "La app no ha abierto ventana" }
+          Stop-Process $app
+          if (Select-String "is not installed|failed to load|Cannot|ReferenceError|TypeError" app.log) { throw "Errores al arrancar" }
+          # La sincronizacion, con las bibliotecas instaladas. Solo SQLite es del test.
+          Copy-Item build\app\Release\crusader_app_sync_tests.exe, "$env:VCPKG_INSTALLATION_ROOT\installed\$env:TRIPLET\bin\sqlite3.dll" $target
+          & "$target\crusader_app_sync_tests.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            dist/
+            shots/
