@@ -68,6 +68,8 @@ class SyncController : public QObject {
   Q_INVOKABLE void createInvitation();
   Q_INVOKABLE void refreshDevices();
   Q_INVOKABLE void revokeDevice(const QString& id);
+  // Deja en el servidor solo la version actual de la boveda.
+  Q_INVOKABLE void deleteOldVersions();
 
  signals:
   void linkedChanged();
@@ -76,6 +78,7 @@ class SyncController : public QObject {
   void devicesChanged();
 
   void invitationReady(const QString& invitation);
+  void oldVersionsDeleted();
   // Fallo de una peticion del usuario; los de sincronizar van a statusText.
   void requestFailed(const QString& message);
   // En un dispositivo sin boveda: se ha descargado la de la cuenta, o la

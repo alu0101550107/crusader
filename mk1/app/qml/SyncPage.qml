@@ -10,6 +10,7 @@ Page {
     readonly property real scaleFactor: Window.window?.scaleFactor ?? 1
     property string errorText: ""
     property string invitation: ""
+    property bool oldVersionsDeleted: false
 
     // Sin boveda abierta (al estrenar la app) no hay dispositivos que gestionar.
     readonly property bool canManage: sync.linked && vault.isUnlocked
@@ -68,6 +69,10 @@ Page {
         function onInvitationReady(invitation) {
             page.invitation = invitation;
         }
+        function onOldVersionsDeleted() {
+            page.errorText = "";
+            page.oldVersionsDeleted = true;
+        }
         function onLinkedChanged() {
             page.errorText = "";
             page.invitation = "";
@@ -89,6 +94,22 @@ Page {
 
         contentItem: BodyText {
             text: "Dejará de sincronizarse. Tus cuentas seguirán guardadas aquí, y para volver a conectarlo hará falta otra invitación."
+        }
+    }
+
+    AppDialog {
+        id: deleteOldDialog
+        title: "¿Borrar las versiones anteriores?"
+        confirmText: "Borrar"
+        accentColor: "#ff5555"
+        onAccepted: {
+            page.errorText = "";
+            page.oldVersionsDeleted = false;
+            sync.deleteOldVersions();
+        }
+
+        contentItem: BodyText {
+            text: "El servidor guarda las últimas 50 versiones de tu bóveda por si hay que recuperar algo. Las anteriores a un cambio de contraseña maestra se siguen abriendo con la antigua. Se quedará solo la actual, y no se puede deshacer."
         }
     }
 
@@ -302,6 +323,19 @@ Page {
                         }
                     }
                 }
+            }
+
+            AppButton {
+                visible: page.canManage
+                enabled: !sync.busy
+                text: "BORRAR VERSIONES ANTERIORES"
+                Layout.fillWidth: true
+                onClicked: deleteOldDialog.open()
+            }
+            BodyText {
+                visible: page.oldVersionsDeleted
+                text: "Hecho: en el servidor solo queda la versión actual."
+                color: Theme.accent
             }
 
             BodyText {

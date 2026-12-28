@@ -258,6 +258,7 @@ void SyncController::upload(SyncConnection& connection) {
                     if (dirty_) {
                       upload(connection);
                     } else {
+                      vault_.forgetPreviousKeys();
                       finishSync();
                     }
                   });
@@ -428,6 +429,23 @@ void SyncController::revokeDevice(const QString& id) {
                      expect(type, MessageType::Done);
                      finishRequest(*connection);
                      refreshDevices();
+                   });
+}
+
+void SyncController::deleteOldVersions() {
+  // Si queda algo por subir, la version actual del servidor aun es de las que
+  // hay que borrar.
+  if (!baseRevision_ || dirty_ || syncConnection_ || needsPassword()) {
+    emit requestFailed("Espera a que termine de sincronizarse y vuelve a intentarlo.");
+    return;
+  }
+  SyncConnection* connection = startRequest();
+  if (!connection) return;
+  connection->send(MessageType::DeleteOldVaults, Writer().u64(*baseRevision_).take(),
+                   [this, connection](MessageType type, const Bytes&) {
+                     expect(type, MessageType::Done);
+                     finishRequest(*connection);
+                     emit oldVersionsDeleted();
                    });
 }
 

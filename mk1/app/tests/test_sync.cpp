@@ -19,6 +19,7 @@
 #include "SyncController.hpp"
 #include "VaultController.hpp"
 #include "crusader/VaultCrypto.hpp"
+#include "crusader/VaultFile.hpp"
 
 using namespace crusader::gui;
 using namespace std::chrono_literals;
@@ -271,6 +272,78 @@ void testJoiningWithAnotherVault() {
         "ahora vale la contraseña de la cuenta");
 }
 
+void testChangePassword() {
+  Pair p;
+  check(p.phone.vault->changeMasterPassword("maestra", "nueva").isEmpty(), "cambiarla");
+  waitFor([&] { return p.server.revision("ana") == 2; }, "subirla");
+  auto stored = p.server.db.currentVault(1).data;
+  check(crusader::openVault(stored, "nueva").has_value() &&
+            !crusader::openVault(stored, "maestra").has_value(),
+        "el servidor deberia tenerla con la nueva");
+
+  // El otro dispositivo, con un cambio propio, la pide una vez y no pierde nada.
+  check(p.laptop.vault->addEntry("Steam", "", "b", "", ""), "addEntry");
+  waitFor([&] { return p.laptop.sync->needsPassword(); }, "pedir la nueva en el portatil");
+  check(!p.laptop.sync->submitPassword("maestra") && p.laptop.sync->submitPassword("nueva"),
+        "solo deberia aceptar la nueva");
+  waitFor([&] { return p.server.revision("ana") == 3; }, "subir lo del portatil");
+  p.phone.syncAndWait();
+  check(!p.phone.sync->needsPassword() && p.phone.names() == QStringList({"GitHub", "Steam"}),
+        "el movil deberia recibirlo sin preguntar");
+}
+
+void testChangePasswordOffline() {
+  Pair p;
+  // El portatil guarda con la contraseña antigua mientras el movil, sin red, la cambia.
+  p.server.stop();
+  check(p.phone.vault->changeMasterPassword("maestra", "nueva").isEmpty(), "sin conexion");
+  waitFor([&] { return p.phone.sync->hasError(); }, "fallo sin red");
+  p.phone.open();
+  p.server.restart();
+  check(p.laptop.vault->addEntry("Steam", "", "b", "", ""), "addEntry");
+  waitFor([&] { return p.server.revision("ana") == 2; }, "subida del portatil");
+
+  check(p.phone.vault->unlock("nueva"), "unlock tras reiniciar");
+  waitFor([&] { return p.server.revision("ana") == 3; }, "subirla con la nueva");
+  check(!p.phone.sync->needsPassword() && p.phone.vault->isMasterPassword("nueva") &&
+            p.phone.names() == QStringList({"GitHub", "Steam"}),
+        "no deberia volver a la antigua, ni perder lo del portatil");
+  check(crusader::openVault(p.server.db.currentVault(1).data, "nueva").has_value(), "en el servidor");
+
+  // Una vez subida, algo cifrado con la antigua ya no deberia colarse.
+  waitFor([&] { return p.phone.idle(); }, "movil al dia");
+  auto old = p.server.db.vaultAt(1, 2).value();
+  bool localHasMore = false;
+  check(p.phone.vault->mergeRemote(old, localHasMore) == VaultController::MergeResult::WrongKey,
+        "deberia rechazar la clave antigua");
+  p.phone.vault->lock();
+  check(p.phone.vault->unlock("nueva") &&
+            p.phone.vault->mergeRemote(old, localHasMore) == VaultController::MergeResult::WrongKey,
+        "tambien al volver a abrir");
+}
+
+void testDeleteOldVersions() {
+  Pair p;
+  p.phone.setPassword("GitHub", "b");
+  waitFor([&] { return p.server.revision("ana") == 2 && p.phone.idle(); }, "segunda version");
+  // El portatil aun no la tiene: lo que cree actual no lo es.
+  bool deleted = false;
+  for (TestDevice* d : {&p.phone, &p.laptop}) {
+    QObject::connect(d->sync.get(), &SyncController::oldVersionsDeleted, d->sync.get(),
+                     [&] { deleted = true; });
+  }
+  p.laptop.failure.clear();
+  p.laptop.sync->deleteOldVersions();
+  waitFor([&] { return !p.laptop.failure.isEmpty(); }, "rechazarlo");
+  check(!deleted && p.server.db.revisions(1).size() == 2, "sin borrar nada");
+
+  p.phone.sync->deleteOldVersions();
+  waitFor([&] { return deleted; }, "borrar las antiguas");
+  check(p.server.db.revisions(1).size() == 1 && p.server.revision("ana") == 2, "solo la actual");
+  p.laptop.syncAndWait();
+  check(p.laptop.password("GitHub") == "b", "y todo sigue sincronizando");
+}
+
 void testEmptyAccount() {
   TestServer s;
   TestDevice phone;
@@ -349,7 +422,8 @@ int main(int argc, char* argv[]) {
       {"simultaneo", testSimultaneousUploads}, {"sondeo", testPolling},
       {"otra-boveda", testJoiningWithAnotherVault}, {"cuenta-vacia", testEmptyAccount},
       {"invitaciones", testBadInvitations}, {"revocar", testRevokedAndUnlink},
-      {"bloqueo", testLockDuringSync},
+      {"bloqueo", testLockDuringSync}, {"cambiar", testChangePassword},
+      {"cambiar-sin-red", testChangePasswordOffline}, {"borrar-antiguas", testDeleteOldVersions},
   };
   crusader::init();
   // Schannel, la alternativa en Windows, no tiene TLS 1.3 en Windows 10.

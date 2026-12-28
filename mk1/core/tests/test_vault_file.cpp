@@ -136,6 +136,24 @@ void testOpenWithKey() {
         "isMasterPassword deberia distinguir la contraseña");
 }
 
+void testChangeKey() {
+  VaultKey first = createVaultKey("debil");
+  std::vector<PasswordEntry> entries = {makeEntry("A", "", "x")};
+  Bytes old = sealVault(first, entries);
+
+  VaultKey third = changeVaultKey(changeVaultKey(first, "otra"), "fuerte");
+  Bytes sealed = sealVault(third, entries);
+  check(!openVault(sealed, "debil").has_value() && !openVault(sealed, "otra").has_value(),
+        "las contraseñas anteriores no deberian abrirla");
+  auto opened = openVault(sealed, "fuerte");
+  check(opened.has_value() && opened->entries == entries && opened->key.previous == third.previous,
+        "la nueva si, y las claves anteriores deberian sobrevivir");
+
+  check(!openVault(old, opened->key).has_value(), "openVault no deberia probar las anteriores");
+  check(openWithPreviousKey(old, opened->key) == entries, "openWithPreviousKey si");
+  check(!openWithPreviousKey(sealed, opened->key).has_value(), "y solo esas");
+}
+
 void testRejectsTamperedHeader() {
   VaultKey key = createVaultKey("clave");
   Bytes sealed = sealVault(key, {makeEntry("A", "", "x")});
@@ -173,6 +191,7 @@ int main() {
     testFailedSaveKeepsPreviousVault();
     testOpensFormat1();
     testOpenWithKey();
+    testChangeKey();
     testRejectsTamperedHeader();
   } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;

@@ -14,6 +14,7 @@ Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La b�
 - Generador de contraseñas.
 - Sincronización entre dispositivos, también si se editan sin conexión.
 - Desbloqueo con huella (Android).
+- Cambio de contraseña maestra, también con varios dispositivos.
 - Interfaz propia para PC, con la lista y el detalle a la vista.
 - Colores personalizables.
 
@@ -39,6 +40,11 @@ Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La b�
 - TLS 1.3, y la app solo habla con el servidor cuyo certificado coincide con la huella de la invitación.
 - Cada dispositivo tiene su propio acceso, guardado en su almacenamiento privado, y se puede revocar desde otro.
 
+**Al cambiar la contraseña maestra** (*Ajustes → Cambiar contraseña maestra*)
+
+- La bóveda se vuelve a cifrar entera, y tus otros dispositivos piden la nueva al sincronizar.
+- Las copias hechas antes se siguen abriendo con la antigua. Las del servidor se pueden borrar desde *Sincronización → Borrar versiones anteriores*.
+
 **Si olvidas la contraseña maestra, los datos no se pueden recuperar.** La app tampoco entra en las copias de seguridad de Android: desinstalarla borra la bóveda de ese dispositivo.
 
 ## Formato de la bóveda
@@ -54,7 +60,7 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 - [x] [Servidor](mk1/server/README.md): solo almacena bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
 - [x] Sincronización en la app
 - [x] Interfaz de escritorio, con versiones para Linux y Windows
-- [ ] Cambiar la contraseña maestra
+- [x] Cambiar la contraseña maestra
 - [ ] Exportar e importar
 - [ ] Ver el historial de una entrada
 - [ ] Opciones del generador

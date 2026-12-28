@@ -62,6 +62,11 @@ class VaultController : public QObject {
   // con la boveda bloqueada. Tarda lo mismo que unlock().
   Q_INVOKABLE bool isMasterPassword(const QString& masterPassword) const;
 
+  // Vuelve a cifrar la boveda con otra contraseña maestra. Devuelve el motivo
+  // si no se pudo, y entonces todo sigue como estaba. Tarda el doble que
+  // unlock().
+  Q_INVOKABLE QString changeMasterPassword(const QString& current, const QString& replacement);
+
   // Contraseña en claro de una entrada -- separada del modelo de la lista
   // a proposito (ver PasswordEntryListModel), se pide solo al pulsar
   // "revelar" o "copiar".
@@ -88,6 +93,11 @@ class VaultController : public QObject {
 
   // La boveda desbloqueada, cifrada tal como se sube al servidor.
   crusader::Bytes sealed() const;
+
+  // El servidor ya tiene la boveda cifrada con la clave actual. Desde aqui lo
+  // cifrado con las anteriores se rechaza: quien haya averiguado una
+  // contraseña antigua no debe poder colar cambios.
+  void forgetPreviousKeys();
 
   // Fusiona una boveda recibida del servidor con la abierta. localHasMore
   // queda a true si el resultado tiene algo que a remote le falta.

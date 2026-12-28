@@ -85,7 +85,7 @@ bool VaultController::unlock(const QString& masterPassword) {
     // Si falla (sin memoria o sin espacio), se sigue con la clave de antes: el
     // archivo antiguo esta intacto y se reintenta en el proximo desbloqueo.
     try {
-      crusader::VaultKey upgraded = crusader::createVaultKey(password);
+      crusader::VaultKey upgraded = crusader::changeVaultKey(key_, password);
       if (crusader::saveVault(vaultPath_, upgraded, entries_)) key_ = upgraded;
     } catch (const std::runtime_error&) {
     }
@@ -102,6 +102,8 @@ void VaultController::lock() {
   if (!isUnlocked_) return;
   entries_.clear();
   sodium_memzero(key_.key.data(), key_.key.size());
+  for (crusader::Key& previous : key_.previous) sodium_memzero(previous.data(), previous.size());
+  key_.previous.clear();
   refreshModel();
   isUnlocked_ = false;
   emit isUnlockedChanged();
@@ -114,6 +116,25 @@ bool VaultController::isMasterPassword(const QString& masterPassword) const {
   } catch (const std::runtime_error&) {
     return false;
   }
+}
+
+QString VaultController::changeMasterPassword(const QString& current, const QString& replacement) {
+  if (!isUnlocked_) return "La bóveda está bloqueada.";
+  if (replacement.isEmpty()) return "La contraseña nueva no puede estar vacía.";
+  if (replacement == current) return "La contraseña nueva es igual que la actual.";
+  try {
+    if (!crusader::isMasterPassword(key_, current.toStdString())) {
+      return "La contraseña actual no es correcta.";
+    }
+    crusader::VaultKey key = crusader::changeVaultKey(key_, replacement.toStdString());
+    if (!crusader::saveVault(vaultPath_, key, entries_)) return "No se pudo guardar la bóveda.";
+    key_ = std::move(key);
+  } catch (const std::runtime_error&) {
+    return kOutOfMemory;
+  }
+  emit masterPasswordChanged();
+  emit editedByUser();  // Para subirla.
+  return QString();
 }
 
 QString VaultController::entryPassword(const QString& id) const {
@@ -208,7 +229,18 @@ QString VaultController::generatePassword(int length, bool useUpper, bool useLow
   }
 }
 
-crusader::Bytes VaultController::sealed() const { return crusader::sealVault(key_, entries_); }
+crusader::Bytes VaultController::sealed() const {
+  crusader::VaultKey key = key_;
+  key.previous.clear();  // Solo le sirven a este dispositivo.
+  return crusader::sealVault(key, entries_);
+}
+
+void VaultController::forgetPreviousKeys() {
+  if (key_.previous.empty()) return;
+  key_.previous.clear();
+  // Si falla no pasa nada: se repite en la proxima sincronizacion.
+  crusader::saveVault(vaultPath_, key_, entries_);
+}
 
 VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes& remote,
                                                           bool& localHasMore,
@@ -216,6 +248,7 @@ VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes&
   std::optional<std::vector<crusader::PasswordEntry>> remoteEntries;
   crusader::VaultKey key = key_;
   bool passwordChanged = false;
+  bool remoteHasOldKey = false;
   if (masterPassword) {
     const std::string password = masterPassword->toStdString();
     try {
@@ -229,12 +262,19 @@ VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes&
     }
   } else {
     remoteEntries = crusader::openVault(remote, key_);
-    if (!remoteEntries.has_value()) return MergeResult::WrongKey;
+    if (remoteEntries.has_value()) {
+      forgetPreviousKeys();
+      key.previous.clear();
+    } else {
+      remoteEntries = crusader::openWithPreviousKey(remote, key_);
+      if (!remoteEntries.has_value()) return MergeResult::WrongKey;
+      remoteHasOldKey = true;
+    }
   }
 
   auto merged = crusader::mergeEntries(entries_, *remoteEntries);
   // mergeEntries con nada solo ordena, para comparar sin que importe el orden.
-  localHasMore = merged != crusader::mergeEntries(*remoteEntries, {});
+  localHasMore = remoteHasOldKey || merged != crusader::mergeEntries(*remoteEntries, {});
   if (merged != entries_ || masterPassword) {
     if (!crusader::saveVault(vaultPath_, key, merged)) return MergeResult::SaveFailed;
     entries_ = std::move(merged);

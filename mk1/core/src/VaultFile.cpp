@@ -16,6 +16,7 @@
 #include <iterator>
 
 #include <nlohmann/json.hpp>
+
 namespace crusader {
 
 namespace {
@@ -34,6 +35,7 @@ constexpr std::uint16_t kFormatVersion = 2;
 // del servidor, puede probar contraseñas sin limite de intentos.
 constexpr std::uint64_t kOpslimit = crypto_pwhash_OPSLIMIT_MODERATE;
 constexpr std::uint64_t kMemlimit = crypto_pwhash_MEMLIMIT_MODERATE;
+constexpr std::size_t kMaxPreviousKeys = 10;
 constexpr std::uint32_t kAlg = crypto_pwhash_ALG_ARGON2ID13;
 
 // Tope a lo que puede pedir una cabecera, que se lee antes de autenticarla:
@@ -88,15 +90,39 @@ std::optional<ParsedVault> parse(const Bytes& sealed) {
   return parsed;
 }
 
-std::optional<std::vector<PasswordEntry>> decryptEntries(const ParsedVault& parsed,
-                                                         const Key& key) {
+std::string toHex(const Key& key) {
+  std::string hex(key.size() * 2 + 1, '\0');
+  sodium_bin2hex(hex.data(), hex.size(), key.data(), key.size());
+  hex.pop_back();
+  return hex;
+}
+
+std::optional<Key> keyFromHex(const std::string& hex) {
+  Key key{};
+  std::size_t size = 0;
+  if (sodium_hex2bin(key.data(), key.size(), hex.data(), hex.size(), nullptr, &size, nullptr) != 0 ||
+      size != key.size()) {
+    return std::nullopt;
+  }
+  return key;
+}
+
+// previousKeys puede ser nullptr si no interesan.
+std::optional<std::vector<PasswordEntry>> decryptEntries(const ParsedVault& parsed, const Key& key,
+                                                         std::vector<Key>* previousKeys = nullptr) {
   std::optional<Bytes> plaintext =
       decrypt(parsed.encrypted, key, parsed.version >= 2 ? parsed.header : Bytes{});
   if (!plaintext.has_value()) return std::nullopt;
 
   std::optional<std::vector<PasswordEntry>> entries;
   try {
-    entries = nlohmann::json::parse(*plaintext).at("entries").get<std::vector<PasswordEntry>>();
+    const auto json = nlohmann::json::parse(*plaintext);
+    entries = json.at("entries").get<std::vector<PasswordEntry>>();
+    if (previousKeys) {
+      for (const auto& hex : json.value("previousKeys", std::vector<std::string>{})) {
+        if (auto previous = keyFromHex(hex)) previousKeys->push_back(*previous);
+      }
+    }
   } catch (const nlohmann::json::exception&) {
   }
   sodium_memzero(plaintext->data(), plaintext->size());
@@ -164,8 +190,16 @@ bool writeFileAtomically(const std::filesystem::path& path, const Bytes& data) {
 }  // namespace
 
 VaultKey createVaultKey(const std::string& masterPassword) {
-  VaultKey key{kOpslimit, kMemlimit, generateSalt(), {}};
+  VaultKey key{kOpslimit, kMemlimit, generateSalt(), {}, {}};
   key.key = deriveKey(masterPassword, key.salt, key.opslimit, key.memlimit, kAlg);
+  return key;
+}
+
+VaultKey changeVaultKey(const VaultKey& current, const std::string& masterPassword) {
+  VaultKey key = createVaultKey(masterPassword);
+  key.previous = current.previous;
+  key.previous.insert(key.previous.begin(), current.key);
+  if (key.previous.size() > kMaxPreviousKeys) key.previous.resize(kMaxPreviousKeys);
   return key;
 }
 
@@ -184,7 +218,9 @@ Bytes sealVault(const VaultKey& key, const std::vector<PasswordEntry>& entries) 
   appendRaw(sealed, kAlg);
   sealed.insert(sealed.end(), key.salt.begin(), key.salt.end());
 
-  std::string json = nlohmann::json{{"entries", entries}}.dump();
+  nlohmann::json content{{"entries", entries}};
+  for (const Key& previous : key.previous) content["previousKeys"].push_back(toHex(previous));
+  std::string json = content.dump();
   Bytes plaintext(json.begin(), json.end());
   Bytes encrypted = encrypt(plaintext, key.key, sealed);
   sodium_memzero(json.data(), json.size());
@@ -198,9 +234,9 @@ std::optional<OpenedVault> openVault(const Bytes& sealed, const std::string& mas
   std::optional<ParsedVault> parsed = parse(sealed);
   if (!parsed.has_value()) return std::nullopt;
 
-  VaultKey key{parsed->opslimit, parsed->memlimit, parsed->salt, {}};
+  VaultKey key{parsed->opslimit, parsed->memlimit, parsed->salt, {}, {}};
   key.key = deriveKey(masterPassword, key.salt, key.opslimit, key.memlimit, kAlg);
-  auto entries = decryptEntries(*parsed, key.key);
+  auto entries = decryptEntries(*parsed, key.key, &key.previous);
   if (!entries.has_value()) return std::nullopt;
 
   bool outdated = parsed->version < kFormatVersion || key.opslimit < kOpslimit ||
@@ -212,6 +248,16 @@ std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const V
   std::optional<ParsedVault> parsed = parse(sealed);
   if (!parsed.has_value()) return std::nullopt;
   return decryptEntries(*parsed, key.key);
+}
+
+std::optional<std::vector<PasswordEntry>> openWithPreviousKey(const Bytes& sealed,
+                                                              const VaultKey& key) {
+  std::optional<ParsedVault> parsed = parse(sealed);
+  if (!parsed.has_value()) return std::nullopt;
+  for (const Key& previous : key.previous) {
+    if (auto entries = decryptEntries(*parsed, previous)) return entries;
+  }
+  return std::nullopt;
 }
 
 bool saveVault(const std::filesystem::path& path, const VaultKey& key,

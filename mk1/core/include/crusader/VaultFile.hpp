@@ -18,6 +18,9 @@ struct VaultKey {
   std::uint64_t memlimit = 0;
   Salt salt{};
   Key key{};
+  // Claves que tuvo antes esta boveda y que el servidor aun puede estar usando.
+  // Se guardan cifradas dentro de ella: ver changeVaultKey().
+  std::vector<Key> previous;
 };
 
 struct OpenedVault {
@@ -33,6 +36,10 @@ struct OpenedVault {
 
 VaultKey createVaultKey(const std::string& masterPassword);
 
+// Clave nueva que recuerda la actual, para poder fusionar lo que quede cifrado
+// con ella en vez de confundirlo con una contraseña cambiada en otro sitio.
+VaultKey changeVaultKey(const VaultKey& current, const std::string& masterPassword);
+
 bool isMasterPassword(const VaultKey& key, const std::string& masterPassword);
 
 // Boveda cifrada <-> entradas. Son los mismos bytes en disco y en el servidor.
@@ -41,7 +48,11 @@ Bytes sealVault(const VaultKey& key, const std::vector<PasswordEntry>& entries);
 // Devuelve std::nullopt si sealed no tiene el formato esperado, esta
 // manipulado, o la contraseña/clave no es la suya.
 std::optional<OpenedVault> openVault(const Bytes& sealed, const std::string& masterPassword);
+// No prueba key.previous.
 std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const VaultKey& key);
+// Solo prueba key.previous.
+std::optional<std::vector<PasswordEntry>> openWithPreviousKey(const Bytes& sealed,
+                                                              const VaultKey& key);
 
 // (Sobre)escribe path de forma atomica: si falla, conserva la version anterior.
 bool saveVault(const std::filesystem::path& path, const VaultKey& key,

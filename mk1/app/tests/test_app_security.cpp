@@ -65,6 +65,26 @@ void testEditAndRemove(VaultController& vault) {
   vault.lock();
 }
 
+void testChangeMasterPassword(const QString& dataDir) {
+  VaultController vault(dataDir);
+  check(vault.createVault("debil") && vault.addEntry("GitHub", "", "a", "", ""), "createVault");
+  int changes = 0;
+  QObject::connect(&vault, &VaultController::masterPasswordChanged, [&] { ++changes; });
+
+  check(!vault.changeMasterPassword("otra", "fuerte").isEmpty(), "actual incorrecta");
+  check(!vault.changeMasterPassword("debil", "").isEmpty(), "nueva vacia");
+  check(!vault.changeMasterPassword("debil", "debil").isEmpty(), "la misma");
+  check(changes == 0 && vault.isMasterPassword("debil"), "los fallos no deberian cambiar nada");
+
+  check(vault.changeMasterPassword("debil", "fuerte").isEmpty() && changes == 1, "cambiarla");
+  check(vault.isMasterPassword("fuerte") && !vault.isMasterPassword("debil"), "ya vale la nueva");
+  check(vault.addEntry("Steam", "", "b", "", ""), "seguir usandola");
+  vault.lock();
+  check(!vault.changeMasterPassword("fuerte", "x").isEmpty(), "bloqueada no se puede");
+  check(!vault.unlock("debil") && vault.unlock("fuerte"), "solo deberia abrirse con la nueva");
+  check(qobject_cast<QAbstractItemModel*>(vault.entriesModel())->rowCount() == 2, "sin perder nada");
+}
+
 void testIdleLock(VaultController& vault) {
   AutoLocker locker(vault, 600ms, 10s);
   QWindow window;
@@ -140,6 +160,8 @@ int main(int argc, char* argv[]) {
     testLateTouchDoesNotRevive(vault);
     testBackgroundLock(vault);
     testClipboard();
+    QTemporaryDir otherDir;
+    testChangeMasterPassword(otherDir.path());
   } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
     return 1;

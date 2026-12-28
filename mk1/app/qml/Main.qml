@@ -182,7 +182,7 @@ ApplicationWindow {
 
             Label {
                 width: parent.width
-                text: "La bóveda del servidor tiene otra contraseña maestra. Escríbela para juntarla con la de este dispositivo. A partir de entonces, será también la de aquí."
+                text: "La bóveda del servidor tiene otra contraseña maestra, quizá porque la has cambiado en otro dispositivo. Escríbela: a partir de ahora será también la de aquí."
                 color: Theme.foreground
                 font.family: Theme.fontFamily
                 font.pixelSize: 12 * window.scaleFactor
