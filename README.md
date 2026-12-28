@@ -1,42 +1,88 @@
+<p align="center">
+  <img src="mk1/crusader_icon.png" alt="Crusader" width="120">
+</p>
+
 # Crusader
 
-Gestor de contraseñas local para Android (y escritorio Linux para desarrollo), escrito en C++/Qt 6. Sin servidor, sin red: la bóveda es un único archivo cifrado que vive en el almacenamiento privado de la app.
+Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrito en C++/Qt 6. La bóveda es un único archivo cifrado que vive en el almacenamiento privado de la app.
 
-## Cripto
+> **En desarrollo.** Hoy la app es completamente local: no usa la red ni pide permiso de internet. La sincronización entre dispositivos a través de un servidor propio está en camino (ver [Estado](#estado)).
 
-- **ChaCha20-Poly1305** (AEAD) para cifrar la bóveda completa.
-- **Argon2id** para derivar la clave de cifrado a partir de la contraseña maestra. Los parámetros (opslimit/memlimit) se guardan en cada archivo, así endurecerlos en el futuro no rompe las bóvedas ya creadas.
-- CSPRNG de **libsodium** para sales, nonces, ids de entrada y el generador de contraseñas.
+## Funciones
 
-Todo esto vive en `core/`, sin ninguna dependencia de Qt — se puede compilar y testear solo, sin la interfaz.
+- Guardar, editar, buscar y borrar cuentas.
+- Generador de contraseñas.
+- Desbloqueo con huella (Android).
+- Colores personalizables.
+
+## Seguridad
+
+**Cifrado**
+
+- **ChaCha20-Poly1305** (AEAD) para cifrar la bóveda completa. La cabecera del archivo también va autenticada.
+- **Argon2id** (256 MiB) para derivar la clave a partir de la contraseña maestra. Los parámetros se guardan en cada archivo, así endurecerlos no rompe las bóvedas ya creadas.
+- CSPRNG de **libsodium** para sales, nonces, ids y el generador de contraseñas.
+
+**En el dispositivo**
+
+- La contraseña maestra no se guarda en disco. Solo si activas la huella se guarda una copia, cifrada con una clave del Android Keystore que exige tu huella.
+- Bloqueo automático tras 5 minutos sin uso o 1 minuto en segundo plano.
+- Las contraseñas copiadas se borran del portapapeles a los 30 segundos. Si Android congela la app en segundo plano, el borrado se retrasa hasta que vuelva a ejecutarse.
+- Capturas de pantalla bloqueadas en Android.
+- Guardado atómico: si falla a medias, se conserva la versión anterior.
+
+**Si olvidas la contraseña maestra, los datos no se pueden recuperar.** La app tampoco entra en las copias de seguridad de Android: por ahora, desinstalarla borra la bóveda.
+
+## Formato de la bóveda
+
+El formato actual es el 2. Las bóvedas de formato 1 (versión 0.1) se convierten solas al desbloquearlas, y después la versión 0.1 ya no puede abrirlas.
+
+Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marca sin contenido. Con eso, `VaultMerge` puede fusionar dos copias modificadas por separado: gana el cambio más reciente, y una edición que pierde frente a otra queda en el historial.
+
+## Estado
+
+- [x] Bloqueo automático, portapapeles y guardado seguro
+- [x] Formato 2 y fusión de bóvedas
+- [ ] Servidor: solo almacenará bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
+- [ ] Sincronización en la app
+- [ ] Cambiar la contraseña maestra
+- [ ] Exportar e importar
+- [ ] Ver el historial de una entrada
+- [ ] Opciones del generador
 
 ## Estructura
 
 ```
-core/     Cripto + almacenamiento (VaultCrypto, VaultFile, PasswordEntry, PasswordGenerator)
-app/      Interfaz Qt Quick/QML (VaultController expone core/ a QML)
-third_party/
-  libsodium-android/   libsodium precompilado para Android arm64-v8a
-  nlohmann_json/       JSON for Modern C++ (vendorizado, header-only)
+mk1/
+  core/     Cripto, formato de archivo y fusión. Sin Qt: se compila y prueba solo
+  app/      Interfaz Qt Quick/QML (VaultController expone core/ a QML)
+  third_party/
+    libsodium-android/   libsodium precompilado para Android arm64-v8a
+    nlohmann_json/       JSON for Modern C++ (header-only)
 ```
 
 ## Compilar
 
-**Núcleo (sin Qt, escritorio):**
+Todos los comandos se ejecutan desde `mk1/`.
+
+**Núcleo** (requiere libsodium):
+
 ```bash
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-**App completa (requiere Qt6, `find_package` la resuelve por pkg-config en escritorio):**
+**App de escritorio** (requiere además Qt 6.10 o posterior):
+
 ```bash
 cmake -S . -B build -DCRUSADER_BUILD_APP=ON
 cmake --build build
 ./build/app/crusader_app
 ```
 
-**Android** (requiere Qt para Android, Android SDK/NDK, JDK 17 -- ver `build_mobile.sh`):
+**Android** (requiere Qt para Android, Android SDK/NDK y JDK 17; ver `build_mobile.sh`):
+
 ```bash
 ./build_mobile.sh              # compila y genera el APK
 ./build_mobile.sh --install    # + lo instala en un dispositivo conectado por adb
