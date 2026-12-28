@@ -42,11 +42,15 @@ Key deriveKey(const std::string& masterPassword, const Salt& salt,
 
 // Cifra plaintext con ChaCha20-Poly1305. Genera un nonce aleatorio nuevo en
 // cada llamada y lo antepone al resultado: devuelve nonce || ciphertext+tag.
-Bytes encrypt(const Bytes& plaintext, const Key& key);
+//
+// associatedData no se cifra ni se incluye en el resultado, pero queda
+// autenticado: decrypt() falla si no recibe exactamente el mismo.
+Bytes encrypt(const Bytes& plaintext, const Key& key, const Bytes& associatedData = {});
 
 // Descifra el resultado de encrypt(). Devuelve std::nullopt si la
 // contraseña maestra es incorrecta o los datos estan corruptos/manipulados
 // (el tag de autenticacion no valida).
-std::optional<Bytes> decrypt(const Bytes& nonceAndCiphertext, const Key& key);
+std::optional<Bytes> decrypt(const Bytes& nonceAndCiphertext, const Key& key,
+                             const Bytes& associatedData = {});
 
 }  // namespace crusader

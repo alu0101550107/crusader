@@ -4,7 +4,10 @@
 #include <QStandardPaths>
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
+#include <optional>
 #include <stdexcept>
+#include <utility>
 
 #include <sodium.h>
 
@@ -12,6 +15,10 @@
 #include "crusader/VaultFile.hpp"
 
 namespace crusader::gui {
+
+namespace {
+constexpr const char* kOutOfMemory = "No hay memoria suficiente para derivar la clave.";
+}  // namespace
 
 VaultController::VaultController(QObject* parent) : QObject(parent) {
   // AppDataLocation resuelve a una carpeta privada de la app en las dos
@@ -35,14 +42,19 @@ bool VaultController::createVault(const QString& masterPassword) {
     return false;
   }
 
+  try {
+    key_ = crusader::createVaultKey(masterPassword.toStdString());
+  } catch (const std::runtime_error&) {
+    setErrorMessage(kOutOfMemory);
+    return false;
+  }
   entries_.clear();
-  if (!crusader::saveVault(vaultPath_.toStdString(), masterPassword.toStdString(), entries_)) {
+  if (!persist()) {
     setErrorMessage("No se pudo crear la boveda.");
     return false;
   }
 
-  cachedMasterPassword_ = masterPassword.toStdString();
-  entriesModel_.setEntries(entries_);
+  refreshModel();
   isUnlocked_ = true;
   emit isUnlockedChanged();
   emit vaultExistsChanged();
@@ -51,15 +63,32 @@ bool VaultController::createVault(const QString& masterPassword) {
 }
 
 bool VaultController::unlock(const QString& masterPassword) {
-  auto loaded = crusader::loadVault(vaultPath_.toStdString(), masterPassword.toStdString());
-  if (!loaded.has_value()) {
+  const std::string password = masterPassword.toStdString();
+  std::optional<crusader::OpenedVault> opened;
+  try {
+    opened = crusader::loadVault(vaultPath_.toStdString(), password);
+  } catch (const std::runtime_error&) {
+    setErrorMessage(kOutOfMemory);
+    return false;
+  }
+  if (!opened.has_value()) {
     setErrorMessage("Contraseña incorrecta o boveda dañada.");
     return false;
   }
+  entries_ = std::move(opened->entries);
+  key_ = opened->key;
 
-  entries_ = std::move(*loaded);
-  cachedMasterPassword_ = masterPassword.toStdString();
-  entriesModel_.setEntries(entries_);
+  if (opened->outdated) {
+    // Si falla (sin memoria o sin espacio), se sigue con la clave de antes: el
+    // archivo antiguo esta intacto y se reintenta en el proximo desbloqueo.
+    try {
+      crusader::VaultKey upgraded = crusader::createVaultKey(password);
+      if (crusader::saveVault(vaultPath_.toStdString(), upgraded, entries_)) key_ = upgraded;
+    } catch (const std::runtime_error&) {
+    }
+  }
+
+  refreshModel();
   isUnlocked_ = true;
   emit isUnlockedChanged();
   setErrorMessage("");
@@ -69,29 +98,29 @@ bool VaultController::unlock(const QString& masterPassword) {
 void VaultController::lock() {
   if (!isUnlocked_) return;
   entries_.clear();
-  // clear() solo pone la longitud a 0: los bytes seguirian en memoria.
-  sodium_memzero(cachedMasterPassword_.data(), cachedMasterPassword_.size());
-  cachedMasterPassword_.clear();
-  entriesModel_.setEntries(entries_);
+  sodium_memzero(key_.key.data(), key_.key.size());
+  refreshModel();
   isUnlocked_ = false;
   emit isUnlockedChanged();
 }
 
 bool VaultController::isMasterPassword(const QString& masterPassword) const {
-  return isUnlocked_ && masterPassword.toStdString() == cachedMasterPassword_;
+  if (!isUnlocked_) return false;
+  try {
+    return crusader::isMasterPassword(key_, masterPassword.toStdString());
+  } catch (const std::runtime_error&) {
+    return false;
+  }
 }
 
 QString VaultController::entryPassword(const QString& id) const {
-  auto it = std::find_if(entries_.begin(), entries_.end(),
-                          [&](const auto& e) { return e.id == id.toStdString(); });
-  if (it == entries_.end()) return QString();
-  return QString::fromStdString(it->password);
+  const crusader::PasswordEntry* entry = findById(id);
+  return entry ? QString::fromStdString(entry->password) : QString();
 }
 
 QVariantMap VaultController::entryDetails(const QString& id) const {
-  auto it = std::find_if(entries_.begin(), entries_.end(),
-                          [&](const auto& e) { return e.id == id.toStdString(); });
-  if (it == entries_.end()) return QVariantMap();
+  const crusader::PasswordEntry* it = findById(id);
+  if (!it) return QVariantMap();
 
   QVariantMap details;
   details["name"] = QString::fromStdString(it->name);
@@ -112,46 +141,46 @@ bool VaultController::addEntry(const QString& name, const QString& username,
     entries_.pop_back();
     return false;
   }
-  entriesModel_.setEntries(entries_);
+  refreshModel();
   return true;
 }
 
 bool VaultController::updateEntry(const QString& id, const QString& name,
                                    const QString& username, const QString& password,
                                    const QString& url, const QString& notes) {
-  auto it = findById(id);
-  if (it == entries_.end()) {
+  crusader::PasswordEntry* entry = findById(id);
+  if (!entry) {
     setErrorMessage("Entrada no encontrada.");
     return false;
   }
 
-  crusader::PasswordEntry backup = *it;
-  it->name = name.toStdString();
-  it->username = username.toStdString();
-  it->password = password.toStdString();
-  it->url = url.toStdString();
-  it->notes = notes.toStdString();
-  crusader::touch(*it);
+  crusader::PasswordEntry backup = *entry;
+  crusader::reviseEntry(*entry, {.name = name.toStdString(),
+                                 .username = username.toStdString(),
+                                 .password = password.toStdString(),
+                                 .url = url.toStdString(),
+                                 .notes = notes.toStdString(),
+                                 .updatedAt = {}});
 
   if (!persist()) {
-    *it = backup;
+    *entry = backup;
     return false;
   }
-  entriesModel_.setEntries(entries_);
+  refreshModel();
   return true;
 }
 
 bool VaultController::removeEntry(const QString& id) {
-  auto it = findById(id);
-  if (it == entries_.end()) return false;
+  crusader::PasswordEntry* entry = findById(id);
+  if (!entry) return false;
 
-  crusader::PasswordEntry backup = *it;
-  entries_.erase(it);
+  crusader::PasswordEntry backup = *entry;
+  crusader::markDeleted(*entry);
   if (!persist()) {
-    entries_.push_back(backup);
+    *entry = backup;
     return false;
   }
-  entriesModel_.setEntries(entries_);
+  refreshModel();
   return true;
 }
 
@@ -179,16 +208,29 @@ void VaultController::setErrorMessage(const QString& message) {
 }
 
 bool VaultController::persist() {
-  if (!crusader::saveVault(vaultPath_.toStdString(), cachedMasterPassword_, entries_)) {
+  if (!crusader::saveVault(vaultPath_.toStdString(), key_, entries_)) {
     setErrorMessage("No se pudo guardar la boveda.");
     return false;
   }
   return true;
 }
 
-std::vector<crusader::PasswordEntry>::iterator VaultController::findById(const QString& id) {
-  return std::find_if(entries_.begin(), entries_.end(),
-                       [&](const auto& e) { return e.id == id.toStdString(); });
+void VaultController::refreshModel() {
+  std::vector<crusader::PasswordEntry> visible;
+  std::copy_if(entries_.begin(), entries_.end(), std::back_inserter(visible),
+               [](const auto& e) { return !e.deleted; });
+  entriesModel_.setEntries(visible);
+}
+
+const crusader::PasswordEntry* VaultController::findById(const QString& id) const {
+  auto it = std::find_if(entries_.begin(), entries_.end(), [&](const auto& e) {
+    return !e.deleted && e.id == id.toStdString();
+  });
+  return it == entries_.end() ? nullptr : &*it;
+}
+
+crusader::PasswordEntry* VaultController::findById(const QString& id) {
+  return const_cast<crusader::PasswordEntry*>(std::as_const(*this).findById(id));
 }
 
 }  // namespace crusader::gui

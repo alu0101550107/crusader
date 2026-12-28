@@ -3,23 +3,39 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 #include <nlohmann/json.hpp>
-
-#include "crusader/VaultCrypto.hpp"
-
 namespace crusader {
 
 namespace {
 
+// Archivo: cabecera (magic, version, opslimit, memlimit, alg, sal) seguida
+// de nonce || ciphertext+tag. Enteros en little-endian, el orden nativo de
+// todas las plataformas soportadas.
+//
+// Version 1: la cabecera no va autenticada, y las entradas no tienen marca
+// de borrado ni historial. Solo se lee.
+// Version 2: la cabecera va autenticada junto al contenido.
 constexpr char kMagic[4] = {'C', 'R', 'S', 'V'};
-constexpr std::uint16_t kFormatVersion = 1;
+constexpr std::uint16_t kFormatVersion = 2;
+
+// MODERATE (256 MiB) y no INTERACTIVE: quien consiga el archivo, por ejemplo
+// del servidor, puede probar contraseñas sin limite de intentos.
+constexpr std::uint64_t kOpslimit = crypto_pwhash_OPSLIMIT_MODERATE;
+constexpr std::uint64_t kMemlimit = crypto_pwhash_MEMLIMIT_MODERATE;
+constexpr std::uint32_t kAlg = crypto_pwhash_ALG_ARGON2ID13;
+
+// Tope a lo que puede pedir una cabecera, que se lee antes de autenticarla:
+// sin el, un archivo manipulado agotaria la memoria o la CPU.
+constexpr std::uint64_t kMaxOpslimit = 16;
+constexpr std::uint64_t kMaxMemlimit = std::uint64_t{1} << 30;
 
 template <typename T>
 void appendRaw(Bytes& out, const T& value) {
@@ -27,10 +43,60 @@ void appendRaw(Bytes& out, const T& value) {
   out.insert(out.end(), bytes, bytes + sizeof(value));
 }
 
-template <typename T>
-bool readRaw(std::ifstream& in, T& value) {
-  in.read(reinterpret_cast<char*>(&value), sizeof(value));
-  return static_cast<bool>(in);
+struct ParsedVault {
+  std::uint16_t version = 0;
+  std::uint64_t opslimit = 0;
+  std::uint64_t memlimit = 0;
+  Salt salt{};
+  Bytes header;
+  Bytes encrypted;
+};
+
+std::optional<ParsedVault> parse(const Bytes& sealed) {
+  std::size_t pos = 0;
+  auto read = [&](void* out, std::size_t size) {
+    if (sealed.size() - pos < size) return false;
+    std::copy_n(sealed.begin() + static_cast<std::ptrdiff_t>(pos), size,
+                static_cast<unsigned char*>(out));
+    pos += size;
+    return true;
+  };
+
+  ParsedVault parsed;
+  char magic[sizeof(kMagic)];
+  std::uint32_t alg = 0;
+  if (!read(magic, sizeof(magic)) || !std::equal(std::begin(magic), std::end(magic), kMagic) ||
+      !read(&parsed.version, sizeof(parsed.version)) ||
+      !read(&parsed.opslimit, sizeof(parsed.opslimit)) ||
+      !read(&parsed.memlimit, sizeof(parsed.memlimit)) || !read(&alg, sizeof(alg)) ||
+      !read(parsed.salt.data(), parsed.salt.size())) {
+    return std::nullopt;
+  }
+  if (parsed.version < 1 || parsed.version > kFormatVersion || alg != kAlg ||
+      parsed.opslimit < crypto_pwhash_OPSLIMIT_MIN || parsed.opslimit > kMaxOpslimit ||
+      parsed.memlimit < crypto_pwhash_MEMLIMIT_MIN || parsed.memlimit > kMaxMemlimit) {
+    return std::nullopt;
+  }
+
+  auto body = sealed.begin() + static_cast<std::ptrdiff_t>(pos);
+  parsed.header.assign(sealed.begin(), body);
+  parsed.encrypted.assign(body, sealed.end());
+  return parsed;
+}
+
+std::optional<std::vector<PasswordEntry>> decryptEntries(const ParsedVault& parsed,
+                                                         const Key& key) {
+  std::optional<Bytes> plaintext =
+      decrypt(parsed.encrypted, key, parsed.version >= 2 ? parsed.header : Bytes{});
+  if (!plaintext.has_value()) return std::nullopt;
+
+  std::optional<std::vector<PasswordEntry>> entries;
+  try {
+    entries = nlohmann::json::parse(*plaintext).at("entries").get<std::vector<PasswordEntry>>();
+  } catch (const nlohmann::json::exception&) {
+  }
+  sodium_memzero(plaintext->data(), plaintext->size());
+  return entries;
 }
 
 bool writeAll(int fd, const Bytes& data) {
@@ -74,63 +140,67 @@ bool writeFileAtomically(const std::string& path, const Bytes& data) {
 
 }  // namespace
 
-bool saveVault(const std::string& path, const std::string& masterPassword,
-               const std::vector<PasswordEntry>& entries) {
-  const std::uint64_t opslimit = crypto_pwhash_OPSLIMIT_INTERACTIVE;
-  const std::uint64_t memlimit = crypto_pwhash_MEMLIMIT_INTERACTIVE;
-  const std::uint32_t alg = crypto_pwhash_ALG_ARGON2ID13;
-
-  Salt salt = generateSalt();
-  Key key = deriveKey(masterPassword, salt, opslimit, memlimit, alg);
-
-  nlohmann::json root;
-  root["entries"] = entries;
-  std::string plaintextJson = root.dump();
-  Bytes plaintext(plaintextJson.begin(), plaintextJson.end());
-  Bytes encrypted = encrypt(plaintext, key);
-
-  Bytes out(std::begin(kMagic), std::end(kMagic));
-  appendRaw(out, kFormatVersion);
-  appendRaw(out, opslimit);
-  appendRaw(out, memlimit);
-  appendRaw(out, alg);
-  out.insert(out.end(), salt.begin(), salt.end());
-  out.insert(out.end(), encrypted.begin(), encrypted.end());
-
-  return writeFileAtomically(path, out);
+VaultKey createVaultKey(const std::string& masterPassword) {
+  VaultKey key{kOpslimit, kMemlimit, generateSalt(), {}};
+  key.key = deriveKey(masterPassword, key.salt, key.opslimit, key.memlimit, kAlg);
+  return key;
 }
 
-std::optional<std::vector<PasswordEntry>> loadVault(const std::string& path,
-                                                      const std::string& masterPassword) {
+bool isMasterPassword(const VaultKey& key, const std::string& masterPassword) {
+  Key candidate = deriveKey(masterPassword, key.salt, key.opslimit, key.memlimit, kAlg);
+  bool matches = sodium_memcmp(candidate.data(), key.key.data(), candidate.size()) == 0;
+  sodium_memzero(candidate.data(), candidate.size());
+  return matches;
+}
+
+Bytes sealVault(const VaultKey& key, const std::vector<PasswordEntry>& entries) {
+  Bytes sealed(std::begin(kMagic), std::end(kMagic));
+  appendRaw(sealed, kFormatVersion);
+  appendRaw(sealed, key.opslimit);
+  appendRaw(sealed, key.memlimit);
+  appendRaw(sealed, kAlg);
+  sealed.insert(sealed.end(), key.salt.begin(), key.salt.end());
+
+  std::string json = nlohmann::json{{"entries", entries}}.dump();
+  Bytes plaintext(json.begin(), json.end());
+  Bytes encrypted = encrypt(plaintext, key.key, sealed);
+  sodium_memzero(json.data(), json.size());
+  sodium_memzero(plaintext.data(), plaintext.size());
+
+  sealed.insert(sealed.end(), encrypted.begin(), encrypted.end());
+  return sealed;
+}
+
+std::optional<OpenedVault> openVault(const Bytes& sealed, const std::string& masterPassword) {
+  std::optional<ParsedVault> parsed = parse(sealed);
+  if (!parsed.has_value()) return std::nullopt;
+
+  VaultKey key{parsed->opslimit, parsed->memlimit, parsed->salt, {}};
+  key.key = deriveKey(masterPassword, key.salt, key.opslimit, key.memlimit, kAlg);
+  auto entries = decryptEntries(*parsed, key.key);
+  if (!entries.has_value()) return std::nullopt;
+
+  bool outdated = parsed->version < kFormatVersion || key.opslimit < kOpslimit ||
+                  key.memlimit < kMemlimit;
+  return OpenedVault{std::move(*entries), key, outdated};
+}
+
+std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const VaultKey& key) {
+  std::optional<ParsedVault> parsed = parse(sealed);
+  if (!parsed.has_value()) return std::nullopt;
+  return decryptEntries(*parsed, key.key);
+}
+
+bool saveVault(const std::string& path, const VaultKey& key,
+               const std::vector<PasswordEntry>& entries) {
+  return writeFileAtomically(path, sealVault(key, entries));
+}
+
+std::optional<OpenedVault> loadVault(const std::string& path, const std::string& masterPassword) {
   std::ifstream in(path, std::ios::binary);
   if (!in) return std::nullopt;
-
-  char magic[4];
-  in.read(magic, sizeof(magic));
-  if (!in || std::memcmp(magic, kMagic, sizeof(kMagic)) != 0) return std::nullopt;
-
-  std::uint16_t version = 0;
-  std::uint64_t opslimit = 0;
-  std::uint64_t memlimit = 0;
-  std::uint32_t alg = 0;
-  Salt salt;
-  if (!readRaw(in, version) || version != kFormatVersion) return std::nullopt;
-  if (!readRaw(in, opslimit) || !readRaw(in, memlimit) || !readRaw(in, alg)) return std::nullopt;
-  in.read(reinterpret_cast<char*>(salt.data()), static_cast<std::streamsize>(salt.size()));
-  if (!in) return std::nullopt;
-
-  Bytes encrypted((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-
-  Key key = deriveKey(masterPassword, salt, opslimit, memlimit, static_cast<int>(alg));
-  std::optional<Bytes> plaintext = decrypt(encrypted, key);
-  if (!plaintext.has_value()) return std::nullopt;
-
-  try {
-    nlohmann::json root = nlohmann::json::parse(*plaintext);
-    return root.at("entries").get<std::vector<PasswordEntry>>();
-  } catch (const nlohmann::json::exception&) {
-    return std::nullopt;
-  }
+  Bytes sealed((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  return openVault(sealed, masterPassword);
 }
 
 }  // namespace crusader

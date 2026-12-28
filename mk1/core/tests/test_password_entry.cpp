@@ -34,7 +34,42 @@ void testTouchUpdatesTimestamp() {
   entry.password = "nueva";
   touch(entry);
   check(entry.createdAt == createdAt, "touch() no deberia tocar createdAt");
-  check(!entry.updatedAt.empty(), "touch() deberia dejar updatedAt relleno");
+  check(entry.updatedAt > createdAt, "touch() deberia avanzar incluso en el mismo segundo");
+
+  entry.updatedAt = "2099-12-31T23:59:59Z";
+  touch(entry);
+  check(entry.updatedAt == "2100-01-01T00:00:00Z", "y con el reloj local atrasado");
+}
+
+void testReviseKeepsHistory() {
+  PasswordEntry entry = makeEntry("Ubisoft", "yo", "clave0");
+  EntryVersion same = entry;
+  reviseEntry(entry, same);
+  check(entry.history.empty(), "guardar sin cambios no deberia crear historial");
+
+  for (int i = 1; i <= 12; ++i) {
+    EntryVersion next = entry;
+    next.password = "clave" + std::to_string(i);
+    reviseEntry(entry, next);
+  }
+  check(entry.password == "clave12", "deberia quedar la ultima contraseña");
+  check(entry.history.size() == kMaxHistory, "el historial deberia tener un tope");
+  check(entry.history.front().password == "clave11", "con lo mas reciente primero");
+}
+
+void testMarkDeletedLeavesNoSecrets() {
+  PasswordEntry entry = makeEntry("Ubisoft", "yo", "s3cr3t!");
+  EntryVersion next = entry;
+  next.password = "n3w";
+  reviseEntry(entry, next);
+  std::string before = entry.updatedAt;
+  markDeleted(entry);
+
+  std::string json = nlohmann::json(entry).dump();
+  check(entry.deleted && entry.updatedAt > before, "deberia quedar marcada como borrada");
+  check(json.find("s3cr3t!") == std::string::npos && json.find("n3w") == std::string::npos &&
+            json.find("Ubisoft") == std::string::npos,
+        "sin restos del contenido");
 }
 
 void testJsonRoundTrip() {
@@ -43,6 +78,7 @@ void testJsonRoundTrip() {
   nlohmann::json j = original;
   PasswordEntry restored = j.get<PasswordEntry>();
 
+  check(restored == original, "la entrada entera deberia sobrevivir al viaje por JSON");
   check(restored.id == original.id, "id deberia sobrevivir al viaje por JSON");
   check(restored.name == original.name, "name deberia sobrevivir al viaje por JSON");
   check(restored.username == original.username, "username deberia sobrevivir al viaje por JSON");
@@ -58,6 +94,8 @@ int main() {
     testMakeEntryFillsIdAndTimestamps();
     testTwoEntriesGetDifferentIds();
     testTouchUpdatesTimestamp();
+    testReviseKeepsHistory();
+    testMarkDeletedLeavesNoSecrets();
     testJsonRoundTrip();
   } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;

@@ -9,6 +9,7 @@
 #include "EntryFilterProxyModel.hpp"
 #include "PasswordEntryListModel.hpp"
 #include "crusader/PasswordEntry.hpp"
+#include "crusader/VaultFile.hpp"
 
 namespace crusader::gui {
 
@@ -39,14 +40,15 @@ class VaultController : public QObject {
   // existe una -- usar unlock() en ese caso.
   Q_INVOKABLE bool createVault(const QString& masterPassword);
 
-  // Descifra la boveda existente con masterPassword y pobla entries.
+  // Descifra la boveda existente con masterPassword y pobla entries. Tarda
+  // (Argon2id) y bloquea el hilo: la interfaz debe avisar antes de llamar.
   Q_INVOKABLE bool unlock(const QString& masterPassword);
 
-  // Olvida la contraseña maestra y las entradas de memoria.
+  // Olvida la clave y las entradas de memoria.
   Q_INVOKABLE void lock();
 
   // true si masterPassword es la que abrio la boveda actual. Siempre false
-  // con la boveda bloqueada.
+  // con la boveda bloqueada. Tarda lo mismo que unlock().
   Q_INVOKABLE bool isMasterPassword(const QString& masterPassword) const;
 
   // Contraseña en claro de una entrada -- separada del modelo de la lista
@@ -80,17 +82,19 @@ class VaultController : public QObject {
   void setErrorMessage(const QString& message);
   // Reescribe el archivo con entries_ tal cual esta en memoria ahora mismo.
   bool persist();
-  std::vector<crusader::PasswordEntry>::iterator findById(const QString& id);
+  void refreshModel();
+  // nullptr si no existe o esta borrada.
+  crusader::PasswordEntry* findById(const QString& id);
+  const crusader::PasswordEntry* findById(const QString& id) const;
 
   QString vaultPath_;
   PasswordEntryListModel entriesModel_;
   EntryFilterProxyModel entriesProxy_;
+  // Incluye las marcas de borrado, que la interfaz nunca ve.
   std::vector<crusader::PasswordEntry> entries_;
-  // Solo vive en memoria mientras la boveda esta desbloqueada -- hace
-  // falta guardarla (no solo la clave derivada) porque cada persist()
-  // vuelve a llamar a saveVault(), que deriva la clave de cero con una sal
-  // nueva en cada guardado (ver el comentario de VaultFile.hpp).
-  std::string cachedMasterPassword_;
+  // Solo vive en memoria mientras la boveda esta desbloqueada. La contraseña
+  // maestra no se guarda: con la clave derivada basta.
+  crusader::VaultKey key_;
   bool isUnlocked_ = false;
   QString errorMessage_;
 };

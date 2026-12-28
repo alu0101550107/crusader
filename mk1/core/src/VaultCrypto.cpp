@@ -24,7 +24,7 @@ Key deriveKey(const std::string& masterPassword, const Salt& salt,
   return key;
 }
 
-Bytes encrypt(const Bytes& plaintext, const Key& key) {
+Bytes encrypt(const Bytes& plaintext, const Key& key, const Bytes& associatedData) {
   Bytes out(kNonceBytes + plaintext.size() + crypto_aead_chacha20poly1305_ietf_ABYTES);
   unsigned char* nonce = out.data();
   unsigned char* ciphertext = out.data() + kNonceBytes;
@@ -34,13 +34,14 @@ Bytes encrypt(const Bytes& plaintext, const Key& key) {
 
   crypto_aead_chacha20poly1305_ietf_encrypt(
       ciphertext, &ciphertextLen, plaintext.data(), plaintext.size(),
-      nullptr, 0, nullptr, nonce, key.data());
+      associatedData.data(), associatedData.size(), nullptr, nonce, key.data());
 
   out.resize(kNonceBytes + ciphertextLen);
   return out;
 }
 
-std::optional<Bytes> decrypt(const Bytes& nonceAndCiphertext, const Key& key) {
+std::optional<Bytes> decrypt(const Bytes& nonceAndCiphertext, const Key& key,
+                             const Bytes& associatedData) {
   if (nonceAndCiphertext.size() < kNonceBytes + crypto_aead_chacha20poly1305_ietf_ABYTES) {
     return std::nullopt;
   }
@@ -54,7 +55,7 @@ std::optional<Bytes> decrypt(const Bytes& nonceAndCiphertext, const Key& key) {
 
   int rc = crypto_aead_chacha20poly1305_ietf_decrypt(
       plaintext.data(), &plaintextLen, nullptr, ciphertext, ciphertextLen,
-      nullptr, 0, nonce, key.data());
+      associatedData.data(), associatedData.size(), nonce, key.data());
   if (rc != 0) {
     return std::nullopt;
   }

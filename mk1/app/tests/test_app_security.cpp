@@ -1,3 +1,4 @@
+#include <QAbstractItemModel>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -42,6 +43,26 @@ void testMasterPasswordCheck(VaultController& vault) {
   vault.lock();
   check(!vault.isMasterPassword("maestra"), "bloqueada, nunca deberia aceptar");
   check(!vault.isMasterPassword(""), "bloqueada, tampoco la vacia");
+}
+
+void testEditAndRemove(VaultController& vault) {
+  check(vault.unlock("maestra"), "unlock");
+  auto* model = qobject_cast<QAbstractItemModel*>(vault.entriesModel());
+  check(vault.addEntry("GitHub", "yo", "vieja", "", "") && model->rowCount() == 1, "addEntry");
+  QString id = model->index(0, 0).data(PasswordEntryListModel::IdRole).toString();
+  check(vault.updateEntry(id, "GitHub", "yo", "nueva", "", ""), "updateEntry");
+
+  vault.lock();
+  check(model->rowCount() == 0 && vault.unlock("maestra"), "bloquear y volver a abrir");
+  check(vault.entryPassword(id) == "nueva", "la edicion deberia persistir");
+
+  check(vault.removeEntry(id), "removeEntry");
+  check(model->rowCount() == 0 && vault.entryDetails(id).isEmpty() &&
+            vault.entryPassword(id).isEmpty() && !vault.removeEntry(id),
+        "una entrada borrada no deberia verse");
+  vault.lock();
+  check(vault.unlock("maestra") && model->rowCount() == 0, "tampoco al volver a abrir");
+  vault.lock();
 }
 
 void testIdleLock(VaultController& vault) {
@@ -116,6 +137,7 @@ int main(int argc, char* argv[]) {
     VaultController vault;
     check(vault.createVault("maestra"), "createVault");
     testMasterPasswordCheck(vault);
+    testEditAndRemove(vault);
     testIdleLock(vault);
     testLateTouchDoesNotRevive(vault);
     testBackgroundLock(vault);

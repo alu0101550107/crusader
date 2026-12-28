@@ -2,6 +2,7 @@ add_library(crusader_core STATIC
   src/VaultCrypto.cpp
   src/PasswordEntry.cpp
   src/VaultFile.cpp
+  src/VaultMerge.cpp
   src/PasswordGenerator.cpp
 )
 target_include_directories(crusader_core PUBLIC include)
@@ -55,6 +56,12 @@ if(NOT ANDROID)
   )
   target_link_libraries(crusader_vault_file_tests PRIVATE crusader_core)
   add_test(NAME vault_file_tests COMMAND crusader_vault_file_tests)
+
+  add_executable(crusader_vault_merge_tests
+    tests/test_vault_merge.cpp
+  )
+  target_link_libraries(crusader_vault_merge_tests PRIVATE crusader_core)
+  add_test(NAME vault_merge_tests COMMAND crusader_vault_merge_tests)
 
   add_executable(crusader_password_generator_tests
     tests/test_password_generator.cpp

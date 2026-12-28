@@ -20,15 +20,35 @@ Page {
         }
     }
 
+    // vault.unlock() bloquea la interfaz mientras deriva la clave: el Timer
+    // deja que antes se pinte el boton en estado "DESBLOQUEANDO...".
+    property string pendingPassword: ""
+
+    function startUnlock(password) {
+        if (unlockTimer.running)
+            return;
+        pendingPassword = password;
+        unlockTimer.start();
+    }
+
+    Timer {
+        id: unlockTimer
+        interval: 50
+        onTriggered: {
+            var password = page.pendingPassword;
+            page.pendingPassword = "";
+            if (vault.unlock(password))
+                page.StackView.view.replace(null, "EntriesPage.qml");
+            else
+                errorLabel.text = vault.errorMessage;
+        }
+    }
+
     Connections {
         target: biometric
         function onUnlockFinished(success, password, errorMessage) {
             if (success) {
-                if (vault.unlock(password)) {
-                    page.StackView.view.replace(null, "EntriesPage.qml");
-                } else {
-                    errorLabel.text = vault.errorMessage;
-                }
+                page.startUnlock(password);
             } else if (errorMessage !== "Cancelado") {
                 errorLabel.text = errorMessage;
             }
@@ -120,15 +140,9 @@ Page {
         // Botón personalizado con color de acento
         Button {
             id: unlockButton
-            text: "DESBLOQUEAR"
+            text: unlockTimer.running ? "DESBLOQUEANDO..." : "DESBLOQUEAR"
             Layout.fillWidth: true
-            onClicked: {
-                if (vault.unlock(masterPasswordField.text)) {
-                    page.StackView.view.replace(null, "EntriesPage.qml");
-                } else {
-                    errorLabel.text = vault.errorMessage;
-                }
-            }
+            onClicked: page.startUnlock(masterPasswordField.text)
 
             contentItem: Text {
                 text: unlockButton.text
