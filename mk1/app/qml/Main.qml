@@ -50,6 +50,94 @@ ApplicationWindow {
             if (!vault.isUnlocked)
                 stackView.replace(null, "LoginPage.qml", {}, StackView.Immediate);
         }
+        // La huella guarda la contraseña anterior, que ya no abre la boveda.
+        function onMasterPasswordChanged() {
+            if (biometric.enabled)
+                biometric.disable();
+        }
+    }
+
+    Connections {
+        target: sync
+        function onVaultImported() {
+            stackView.replace(null, "LoginPage.qml");
+        }
+        function onAccountHasNoVault() {
+            stackView.replace(null, "SetupPage.qml");
+        }
+        function onStatusChanged() {
+            // Solo pregunta una vez; despues queda el boton de SyncPage.
+            if (sync.needsPassword && !accountPasswordDialog.asked)
+                window.askAccountPassword();
+            accountPasswordDialog.asked = sync.needsPassword;
+            if (!sync.needsPassword)
+                accountPasswordDialog.close();
+        }
+    }
+
+    function askAccountPassword() {
+        accountPasswordDialog.errorText = "";
+        accountPasswordDialog.open();
+    }
+
+    AppDialog {
+        id: accountPasswordDialog
+
+        property bool asked: false
+        property string errorText: ""
+
+        parent: Overlay.overlay
+        title: "Contraseña maestra de la cuenta"
+        confirmText: checkTimer.running ? "Comprobando..." : "Continuar"
+        confirmEnabled: accountPasswordField.text.length > 0 && !checkTimer.running
+        onOpened: accountPasswordField.forceActiveFocus()
+        onClosed: accountPasswordField.text = ""
+
+        contentItem: Column {
+            spacing: 12
+
+            Label {
+                width: parent.width
+                text: "La bóveda del servidor tiene otra contraseña maestra. Escríbela para juntarla con la de este dispositivo. A partir de entonces, será también la de aquí."
+                color: Theme.foreground
+                font.family: Theme.fontFamily
+                font.pixelSize: 12 * window.scaleFactor
+                wrapMode: Text.WordWrap
+            }
+            AppTextField {
+                id: accountPasswordField
+                width: parent.width
+                placeholderText: "Contraseña maestra"
+                echoMode: TextInput.Password
+                onTextChanged: if (text.length > 0)
+                    accountPasswordDialog.errorText = ""
+            }
+            Label {
+                width: parent.width
+                visible: text.length > 0
+                text: accountPasswordDialog.errorText
+                color: "#ff5555"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12 * window.scaleFactor
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        // Sigue abierto hasta saber si la contraseña vale. El Timer deja pintar
+        // "Comprobando...": submitPassword() bloquea.
+        closeOnConfirm: false
+        onConfirmed: checkTimer.start()
+
+        Timer {
+            id: checkTimer
+            interval: 50
+            onTriggered: {
+                if (!sync.submitPassword(accountPasswordField.text)) {
+                    accountPasswordField.text = "";
+                    accountPasswordDialog.errorText = "Contraseña incorrecta";
+                }
+            }
+        }
     }
 
     StackView {

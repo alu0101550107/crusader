@@ -196,6 +196,10 @@ bool saveVault(const std::string& path, const VaultKey& key,
   return writeFileAtomically(path, sealVault(key, entries));
 }
 
+bool saveSealedVault(const std::string& path, const Bytes& sealed) {
+  return parse(sealed).has_value() && writeFileAtomically(path, sealed);
+}
+
 std::optional<OpenedVault> loadVault(const std::string& path, const std::string& masterPassword) {
   std::ifstream in(path, std::ios::binary);
   if (!in) return std::nullopt;

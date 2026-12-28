@@ -6,12 +6,13 @@
 
 Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrito en C++/Qt 6. La bóveda es un único archivo cifrado que vive en el almacenamiento privado de la app.
 
-> **En desarrollo.** Hoy la app es completamente local: no usa la red ni pide permiso de internet. La sincronización entre dispositivos a través de un servidor propio está en camino (ver [Estado](#estado)).
+> **En desarrollo.** La app funciona sin conexión. Si quieres, sincroniza tus dispositivos a través de un [servidor propio](mk1/server/README.md) que solo recibe la bóveda ya cifrada.
 
 ## Funciones
 
 - Guardar, editar, buscar y borrar cuentas.
 - Generador de contraseñas.
+- Sincronización entre dispositivos, también si se editan sin conexión.
 - Desbloqueo con huella (Android).
 - Colores personalizables.
 
@@ -31,7 +32,13 @@ Gestor de contraseñas para Android (y escritorio Linux para desarrollo), escrit
 - Capturas de pantalla bloqueadas en Android.
 - Guardado atómico: si falla a medias, se conserva la versión anterior.
 
-**Si olvidas la contraseña maestra, los datos no se pueden recuperar.** La app tampoco entra en las copias de seguridad de Android: por ahora, desinstalarla borra la bóveda.
+**Al sincronizar**
+
+- La bóveda sale del dispositivo ya cifrada. El servidor nunca recibe la contraseña maestra ni la clave.
+- TLS 1.3, y la app solo habla con el servidor cuyo certificado coincide con la huella de la invitación.
+- Cada dispositivo tiene su propio acceso, guardado en su almacenamiento privado, y se puede revocar desde otro.
+
+**Si olvidas la contraseña maestra, los datos no se pueden recuperar.** La app tampoco entra en las copias de seguridad de Android: desinstalarla borra la bóveda de ese dispositivo.
 
 ## Formato de la bóveda
 
@@ -44,7 +51,8 @@ Cada entrada conserva sus 10 versiones anteriores, y las borradas dejan una marc
 - [x] Bloqueo automático, portapapeles y guardado seguro
 - [x] Formato 2 y fusión de bóvedas
 - [x] [Servidor](mk1/server/README.md): solo almacena bóvedas ya cifradas, sin acceso a la contraseña maestra, con una cuenta independiente por persona
-- [ ] Sincronización en la app
+- [x] Sincronización en la app
+- [ ] Interfaz de escritorio, con versiones para Linux y Windows
 - [ ] Cambiar la contraseña maestra
 - [ ] Exportar e importar
 - [ ] Ver el historial de una entrada
@@ -63,6 +71,14 @@ mk1/
     libsodium-android/   libsodium precompilado para Android arm64-v8a
     nlohmann_json/       JSON for Modern C++ (header-only)
 ```
+
+## Sincronizar
+
+1. Quien lleva el servidor crea una [invitación](mk1/server/README.md#dar-acceso-a-alguien).
+2. En la app: *Ajustes → Sincronizar dispositivos*, o *Tengo una invitación* al estrenarla.
+3. Para añadir otro dispositivo tuyo: *Sincronización → Añadir dispositivo*, y pega el texto en el otro antes de 10 minutos.
+
+Se sincroniza al desbloquear, tras cada cambio, al volver a la app y cada minuto mientras está abierta.
 
 ## Compilar
 

@@ -29,7 +29,17 @@ class VaultController : public QObject {
   Q_PROPERTY(QObject* entries READ entriesModel CONSTANT)
 
  public:
-  explicit VaultController(QObject* parent = nullptr);
+  enum class MergeResult {
+    Ok,
+    // remote no se abre con la clave actual (o con la contraseña dada).
+    WrongKey,
+    SaveFailed,
+  };
+
+  // Carpeta privada de la app en cada plataforma, creada si hace falta.
+  static QString defaultDataDir();
+
+  explicit VaultController(const QString& dataDir = defaultDataDir(), QObject* parent = nullptr);
 
   bool isUnlocked() const { return isUnlocked_; }
   bool vaultExists() const;
@@ -73,7 +83,28 @@ class VaultController : public QObject {
   Q_INVOKABLE QString generatePassword(int length, bool useUpper, bool useLower,
                                         bool useDigits, bool useSymbols);
 
+  // --- Para SyncController ---
+
+  // La boveda desbloqueada, cifrada tal como se sube al servidor.
+  crusader::Bytes sealed() const;
+
+  // Fusiona una boveda recibida del servidor con la abierta. localHasMore
+  // queda a true si el resultado tiene algo que a remote le falta.
+  //
+  // Si remote esta cifrada con otra clave hace falta su contraseña maestra,
+  // que pasa a ser tambien la de este dispositivo.
+  MergeResult mergeRemote(const crusader::Bytes& remote, bool& localHasMore,
+                          const QString* masterPassword = nullptr);
+
+  // Estrena este dispositivo con una boveda del servidor. Queda bloqueada.
+  bool importSealed(const crusader::Bytes& sealed);
+
  signals:
+  // El usuario ha cambiado algo (ya guardado en este dispositivo).
+  void editedByUser();
+  // Las entradas pueden haber cambiado, por el usuario o al sincronizar.
+  void entriesChanged();
+  void masterPasswordChanged();
   void isUnlockedChanged();
   void vaultExistsChanged();
   void errorMessageChanged();

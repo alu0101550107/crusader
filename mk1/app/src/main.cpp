@@ -7,6 +7,7 @@
 #include "AutoLocker.hpp"
 #include "BiometricBridge.hpp"
 #include "SecretClipboard.hpp"
+#include "SyncController.hpp"
 #include "VaultController.hpp"
 #include "crusader/VaultCrypto.hpp"
 
@@ -37,11 +38,13 @@ int main(int argc, char* argv[]) {
   crusader::gui::BiometricBridge biometric;
   crusader::gui::SecretClipboard secretClipboard;
   crusader::gui::AutoLocker autoLocker(vault);
+  crusader::gui::SyncController sync(vault, crusader::gui::VaultController::defaultDataDir());
 
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("vault", &vault);
   engine.rootContext()->setContextProperty("biometric", &biometric);
   engine.rootContext()->setContextProperty("secretClipboard", &secretClipboard);
+  engine.rootContext()->setContextProperty("sync", &sync);
 
   QObject::connect(
       &engine, &QQmlApplicationEngine::objectCreationFailed, &app,

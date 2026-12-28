@@ -46,6 +46,10 @@ std::optional<std::vector<PasswordEntry>> openVault(const Bytes& sealed, const V
 bool saveVault(const std::string& path, const VaultKey& key,
                const std::vector<PasswordEntry>& entries);
 
+// Guarda en path una boveda ya cifrada, por ejemplo recibida del servidor.
+// Falla si no tiene el formato esperado; la contraseña no se comprueba.
+bool saveSealedVault(const std::string& path, const Bytes& sealed);
+
 // Como openVault(), y tambien std::nullopt si path no se puede leer.
 std::optional<OpenedVault> loadVault(const std::string& path, const std::string& masterPassword);
 

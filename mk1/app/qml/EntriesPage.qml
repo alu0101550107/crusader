@@ -43,6 +43,22 @@ Page {
             }
 
             ToolButton {
+                id: syncButton
+                visible: sync.linked
+                implicitWidth: 36 * Window.window.scaleFactor
+                implicitHeight: implicitWidth
+                background: Item {}
+                contentItem: Text {
+                    text: sync.hasError || sync.needsPassword ? "⚠" : "⟳"
+                    color: sync.hasError || sync.needsPassword ? "#ff5555" : Theme.accent
+                    font.pixelSize: 18 * Window.window.scaleFactor
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: page.StackView.view.push("SyncPage.qml")
+            }
+
+            ToolButton {
                 id: settingsButton
                 implicitWidth: 36 * Window.window.scaleFactor
                 implicitHeight: implicitWidth

@@ -13,6 +13,7 @@
 
 #include "crusader/PasswordGenerator.hpp"
 #include "crusader/VaultFile.hpp"
+#include "crusader/VaultMerge.hpp"
 
 namespace crusader::gui {
 
@@ -20,15 +21,18 @@ namespace {
 constexpr const char* kOutOfMemory = "No hay memoria suficiente para derivar la clave.";
 }  // namespace
 
-VaultController::VaultController(QObject* parent) : QObject(parent) {
+QString VaultController::defaultDataDir() {
   // AppDataLocation resuelve a una carpeta privada de la app en las dos
   // plataformas que nos importan: ~/.local/share/<org>/<app> en escritorio
   // Linux, y el almacenamiento interno privado de la app en Android (sin
   // pedir ningun permiso de almacenamiento).
   QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
   QDir().mkpath(dir);
-  vaultPath_ = dir + "/crusader.vault";
+  return dir;
+}
 
+VaultController::VaultController(const QString& dataDir, QObject* parent)
+    : QObject(parent), vaultPath_(dataDir + "/crusader.vault") {
   entriesProxy_.setSourceModel(&entriesModel_);
 }
 
@@ -142,6 +146,7 @@ bool VaultController::addEntry(const QString& name, const QString& username,
     return false;
   }
   refreshModel();
+  emit editedByUser();
   return true;
 }
 
@@ -167,6 +172,7 @@ bool VaultController::updateEntry(const QString& id, const QString& name,
     return false;
   }
   refreshModel();
+  emit editedByUser();
   return true;
 }
 
@@ -181,6 +187,7 @@ bool VaultController::removeEntry(const QString& id) {
     return false;
   }
   refreshModel();
+  emit editedByUser();
   return true;
 }
 
@@ -199,6 +206,49 @@ QString VaultController::generatePassword(int length, bool useUpper, bool useLow
     setErrorMessage(QString::fromStdString(e.what()));
     return QString();
   }
+}
+
+crusader::Bytes VaultController::sealed() const { return crusader::sealVault(key_, entries_); }
+
+VaultController::MergeResult VaultController::mergeRemote(const crusader::Bytes& remote,
+                                                          bool& localHasMore,
+                                                          const QString* masterPassword) {
+  std::optional<std::vector<crusader::PasswordEntry>> remoteEntries;
+  crusader::VaultKey key = key_;
+  bool passwordChanged = false;
+  if (masterPassword) {
+    const std::string password = masterPassword->toStdString();
+    try {
+      auto opened = crusader::openVault(remote, password);
+      if (!opened.has_value()) return MergeResult::WrongKey;
+      passwordChanged = !crusader::isMasterPassword(key_, password);
+      remoteEntries = std::move(opened->entries);
+      key = opened->key;
+    } catch (const std::runtime_error&) {
+      return MergeResult::SaveFailed;
+    }
+  } else {
+    remoteEntries = crusader::openVault(remote, key_);
+    if (!remoteEntries.has_value()) return MergeResult::WrongKey;
+  }
+
+  auto merged = crusader::mergeEntries(entries_, *remoteEntries);
+  // mergeEntries con nada solo ordena, para comparar sin que importe el orden.
+  localHasMore = merged != crusader::mergeEntries(*remoteEntries, {});
+  if (merged != entries_ || masterPassword) {
+    if (!crusader::saveVault(vaultPath_.toStdString(), key, merged)) return MergeResult::SaveFailed;
+    entries_ = std::move(merged);
+    key_ = key;
+    refreshModel();
+  }
+  if (passwordChanged) emit masterPasswordChanged();
+  return MergeResult::Ok;
+}
+
+bool VaultController::importSealed(const crusader::Bytes& sealed) {
+  if (vaultExists() || !crusader::saveSealedVault(vaultPath_.toStdString(), sealed)) return false;
+  emit vaultExistsChanged();
+  return true;
 }
 
 void VaultController::setErrorMessage(const QString& message) {
@@ -220,6 +270,7 @@ void VaultController::refreshModel() {
   std::copy_if(entries_.begin(), entries_.end(), std::back_inserter(visible),
                [](const auto& e) { return !e.deleted; });
   entriesModel_.setEntries(visible);
+  emit entriesChanged();
 }
 
 const crusader::PasswordEntry* VaultController::findById(const QString& id) const {

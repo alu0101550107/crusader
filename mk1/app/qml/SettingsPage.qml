@@ -185,6 +185,12 @@ Page {
         width: Math.min(parent.width * 0.85, 340)
         spacing: 20 * Window.window.scaleFactor
 
+        AppButton {
+            text: sync.linked ? "SINCRONIZACIÓN: " + sync.account : "SINCRONIZAR DISPOSITIVOS"
+            Layout.fillWidth: true
+            onClicked: page.StackView.view.push("SyncPage.qml")
+        }
+
         Label {
             text: "COLORES"
             color: Theme.accent

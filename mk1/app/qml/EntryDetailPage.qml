@@ -17,7 +17,18 @@ Page {
     // pagina esta abierta, igual que ya hacia AddEntryPage.qml al editar.
     property var entry: ({})
 
-    Component.onCompleted: entry = vault.entryDetails(entryId) || {}
+    Component.onCompleted: entry = vault.entryDetails(entryId)
+
+    // Puede cambiar desde otro dispositivo con esta pagina abierta. Si alli la
+    // han borrado, se deja lo que ya se estaba viendo.
+    Connections {
+        target: vault
+        function onEntriesChanged() {
+            var details = vault.entryDetails(page.entryId);
+            if (details.name !== undefined)
+                page.entry = details;
+        }
+    }
 
     background: Rectangle {
         color: Theme.background

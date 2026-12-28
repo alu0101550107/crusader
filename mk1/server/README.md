@@ -2,8 +2,6 @@
 
 Guarda la bóveda de cada persona para sincronizarla entre sus dispositivos. Pensado para un grupo pequeño: un proceso, un hilo y una base de datos SQLite.
 
-> La app todavía no sabe conectarse: es el siguiente paso.
-
 ## Qué ve el servidor
 
 La bóveda llega ya cifrada desde el dispositivo. El servidor **no** conoce la contraseña maestra, la clave ni el contenido. Sí ve los nombres de cuenta y de dispositivo, las fechas de uso y el tamaño de cada bóveda.

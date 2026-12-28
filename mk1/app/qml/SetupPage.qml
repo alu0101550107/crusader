@@ -150,5 +150,23 @@ Page {
                 radius: 4
             }
         }
+
+        Label {
+            visible: sync.linked
+            text: "Conectado como " + sync.account + ". Crea la contraseña maestra de tu bóveda: el servidor nunca la verá, y si la olvidas no se puede recuperar."
+            color: Theme.foreground
+            font.family: Theme.fontFamily
+            font.pixelSize: 12 * (Window.window?.scaleFactor ?? 1)
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            Layout.fillWidth: true
+        }
+
+        AppButton {
+            visible: !sync.linked
+            text: "TENGO UNA INVITACIÓN"
+            Layout.fillWidth: true
+            onClicked: page.StackView.view.push("SyncPage.qml")
+        }
     }
 }
