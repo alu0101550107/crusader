@@ -8,6 +8,13 @@ Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La b�
 
 > **En desarrollo.** La app funciona sin conexión. Si quieres, sincroniza tus dispositivos a través de un [servidor propio](mk1/server/README.md) que solo recibe la bóveda ya cifrada.
 
+## Descargar
+
+En [Releases](https://github.com/alu0101550107/crusader/releases) está la última versión para cada sistema:
+
+- **Android 9 o posterior (arm64):** el `.apk`. Hay que permitir la instalación desde esa fuente. Para actualizar, instálalo encima: **desinstalar la app borra la bóveda**.
+- **Windows y Linux:** ver [En el PC](#en-el-pc).
+
 ## Funciones
 
 - Guardar, editar, buscar y borrar cuentas.
@@ -93,7 +100,7 @@ Se sincroniza al desbloquear, tras cada cambio, al volver a la app y cada minuto
 - **Linux:** `Crusader-<versión>-x86_64.AppImage`. Dale permiso de ejecución y ábrelo. Necesita glibc 2.35 o posterior (Ubuntu 22.04, Debian 13, Fedora 36...).
 - **Windows 10 (1809) o posterior:** `Crusader-<versión>-windows-x64.exe`. Se instala solo para tu usuario, sin permisos de administrador. No está firmado, así que Windows puede avisar de que el editor es desconocido.
 
-GitHub Actions los genera con cada cambio (*Actions → Escritorio → Artifacts*).
+GitHub Actions genera además los paquetes de cada cambio (*Actions → Escritorio → Artifacts*).
 
 | Atajo | Acción |
 |---|---|
