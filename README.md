@@ -8,6 +8,23 @@ Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La b�
 
 > **En desarrollo.** La app funciona sin conexión. Si quieres, sincroniza tus dispositivos a través de un [servidor propio](mk1/server/README.md) que solo recibe la bóveda ya cifrada.
 
+## Capturas
+
+Todos los datos son inventados.
+
+<p align="center">
+  <img src="docs/capturas/pc-detalle.png" alt="En el PC: lista de cuentas y detalle de una" width="90%">
+</p>
+<p align="center">
+  <img src="docs/capturas/movil-entrar.png" alt="En el móvil: desbloqueo" width="22%">
+  <img src="docs/capturas/movil-lista.png" alt="En el móvil: lista de cuentas" width="22%">
+  <img src="docs/capturas/movil-detalle.png" alt="En el móvil: detalle de una cuenta" width="22%">
+  <img src="docs/capturas/movil-nueva.png" alt="En el móvil: cuenta nueva con contraseña generada" width="22%">
+</p>
+<p align="center">
+  <img src="docs/capturas/pc-sincronizar.png" alt="En el PC: sincronización y dispositivos conectados" width="90%">
+</p>
+
 ## Descargar
 
 En [Releases](https://github.com/alu0101550107/crusader/releases) está la última versión para cada sistema:
