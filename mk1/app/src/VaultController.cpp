@@ -18,6 +18,14 @@ namespace crusader::gui {
 
 namespace {
 constexpr const char* kOutOfMemory = "No hay memoria suficiente para derivar la clave.";
+
+// Vacio si vale.
+QString masterPasswordProblem(const QString& password) {
+  // toUcs4: que un emoji no cuente como dos caracteres.
+  if (password.toUcs4().size() >= VaultController::kMinMasterPasswordLength) return QString();
+  return QString("La contraseña maestra debe tener al menos %1 caracteres.")
+      .arg(VaultController::kMinMasterPasswordLength);
+}
 }  // namespace
 
 QString VaultController::defaultDataDir() {
@@ -42,6 +50,10 @@ bool VaultController::vaultExists() const {
 bool VaultController::createVault(const QString& masterPassword) {
   if (vaultExists()) {
     setErrorMessage("Ya existe una boveda -- usa unlock() para abrirla.");
+    return false;
+  }
+  if (QString problem = masterPasswordProblem(masterPassword); !problem.isEmpty()) {
+    setErrorMessage(problem);
     return false;
   }
 
@@ -120,7 +132,7 @@ bool VaultController::isMasterPassword(const QString& masterPassword) const {
 
 QString VaultController::changeMasterPassword(const QString& current, const QString& replacement) {
   if (!isUnlocked_) return "La bóveda está bloqueada.";
-  if (replacement.isEmpty()) return "La contraseña nueva no puede estar vacía.";
+  if (QString problem = masterPasswordProblem(replacement); !problem.isEmpty()) return problem;
   if (replacement == current) return "La contraseña nueva es igual que la actual.";
   try {
     if (!crusader::isMasterPassword(key_, current.toStdString())) {

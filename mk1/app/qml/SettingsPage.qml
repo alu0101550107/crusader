@@ -193,7 +193,7 @@ Page {
             AppTextField {
                 id: newField
                 width: parent.width
-                placeholderText: "Contraseña nueva"
+                placeholderText: "Contraseña nueva (mínimo 8)"
                 echoMode: currentField.echoMode
                 inputMethodHints: currentField.inputMethodHints
                 onTextEdited: passwordDialog.errorText = ""

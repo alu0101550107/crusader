@@ -135,7 +135,7 @@ Page {
         id: item
         property string symbol: ""
         property bool active: false
-        property color symbolColor: Theme.foreground
+        property bool isSync: false
         property string hint: ""
 
         Layout.fillWidth: true
@@ -148,9 +148,18 @@ Page {
         contentItem: RowLayout {
             spacing: 10
 
+            SyncIcon {
+                visible: item.isSync
+                warning: sync.hasError || sync.needsPassword
+                color: warning ? "#ff5555" : (sync.linked || item.active ? Theme.accent : Theme.foreground)
+                implicitWidth: 16 * home.scaleFactor
+                Layout.leftMargin: 3 * home.scaleFactor
+                Layout.rightMargin: 3 * home.scaleFactor
+            }
             Text {
+                visible: !item.isSync
                 text: item.symbol
-                color: item.symbolColor
+                color: Theme.foreground
                 font.pixelSize: 16 * home.scaleFactor
                 horizontalAlignment: Text.AlignHCenter
                 Layout.preferredWidth: 22 * home.scaleFactor
@@ -208,8 +217,7 @@ Page {
             }
             MenuItem {
                 text: "Sincronización"
-                symbol: sync.hasError || sync.needsPassword ? "⚠" : "⟳"
-                symbolColor: sync.hasError || sync.needsPassword ? "#ff5555" : (sync.linked ? Theme.accent : Theme.foreground)
+                isSync: true
                 hint: sync.statusText
                 active: sections.currentIndex === 1
                 onClicked: home.showSync()

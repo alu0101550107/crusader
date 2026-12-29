@@ -14,6 +14,7 @@
 #include "SecretClipboard.hpp"
 #include "VaultController.hpp"
 #include "crusader/VaultCrypto.hpp"
+#include "crusader/VaultFile.hpp"
 
 using namespace crusader::gui;
 using namespace std::chrono_literals;
@@ -38,57 +39,68 @@ void pressKey(QWindow& window) {
 }
 
 void testMasterPasswordCheck(VaultController& vault) {
-  check(vault.isMasterPassword("maestra"), "deberia aceptar la contraseña correcta");
-  check(!vault.isMasterPassword("otra"), "deberia rechazar una incorrecta");
+  check(vault.isMasterPassword("maestra-1"), "deberia aceptar la contraseña correcta");
+  check(!vault.isMasterPassword("otra-clave"), "deberia rechazar una incorrecta");
   vault.lock();
-  check(!vault.isMasterPassword("maestra"), "bloqueada, nunca deberia aceptar");
+  check(!vault.isMasterPassword("maestra-1"), "bloqueada, nunca deberia aceptar");
   check(!vault.isMasterPassword(""), "bloqueada, tampoco la vacia");
 }
 
 void testEditAndRemove(VaultController& vault) {
-  check(vault.unlock("maestra"), "unlock");
+  check(vault.unlock("maestra-1"), "unlock");
   auto* model = qobject_cast<QAbstractItemModel*>(vault.entriesModel());
   check(vault.addEntry("GitHub", "yo", "vieja", "", "") && model->rowCount() == 1, "addEntry");
   QString id = model->index(0, 0).data(PasswordEntryListModel::IdRole).toString();
-  check(vault.updateEntry(id, "GitHub", "yo", "nueva", "", ""), "updateEntry");
+  check(vault.updateEntry(id, "GitHub", "yo", "nueva-clave", "", ""), "updateEntry");
 
   vault.lock();
-  check(model->rowCount() == 0 && vault.unlock("maestra"), "bloquear y volver a abrir");
-  check(vault.entryPassword(id) == "nueva", "la edicion deberia persistir");
+  check(model->rowCount() == 0 && vault.unlock("maestra-1"), "bloquear y volver a abrir");
+  check(vault.entryPassword(id) == "nueva-clave", "la edicion deberia persistir");
 
   check(vault.removeEntry(id), "removeEntry");
   check(model->rowCount() == 0 && vault.entryDetails(id).isEmpty() &&
             vault.entryPassword(id).isEmpty() && !vault.removeEntry(id),
         "una entrada borrada no deberia verse");
   vault.lock();
-  check(vault.unlock("maestra") && model->rowCount() == 0, "tampoco al volver a abrir");
+  check(vault.unlock("maestra-1") && model->rowCount() == 0, "tampoco al volver a abrir");
   vault.lock();
 }
 
 void testChangeMasterPassword(const QString& dataDir) {
   VaultController vault(dataDir);
-  check(vault.createVault("debil") && vault.addEntry("GitHub", "", "a", "", ""), "createVault");
+  check(!vault.createVault("1234567") && !vault.vaultExists() && vault.errorMessage().contains("8"),
+        "menos de 8 caracteres no deberia valer");
+  check(vault.createVault("debil-clave") && vault.addEntry("GitHub", "", "a", "", ""), "createVault");
   int changes = 0;
   QObject::connect(&vault, &VaultController::masterPasswordChanged, [&] { ++changes; });
 
-  check(!vault.changeMasterPassword("otra", "fuerte").isEmpty(), "actual incorrecta");
-  check(!vault.changeMasterPassword("debil", "").isEmpty(), "nueva vacia");
-  check(!vault.changeMasterPassword("debil", "debil").isEmpty(), "la misma");
-  check(changes == 0 && vault.isMasterPassword("debil"), "los fallos no deberian cambiar nada");
+  check(!vault.changeMasterPassword("otra-clave", "fuerte-clave").isEmpty(), "actual incorrecta");
+  check(!vault.changeMasterPassword("debil-clave", "").isEmpty(), "nueva vacia");
+  check(!vault.changeMasterPassword("debil-clave", "ñññññññ").isEmpty(), "nueva corta");
+  check(!vault.changeMasterPassword("debil-clave", "debil-clave").isEmpty(), "la misma");
+  check(changes == 0 && vault.isMasterPassword("debil-clave"), "los fallos no deberian cambiar nada");
 
-  check(vault.changeMasterPassword("debil", "fuerte").isEmpty() && changes == 1, "cambiarla");
-  check(vault.isMasterPassword("fuerte") && !vault.isMasterPassword("debil"), "ya vale la nueva");
+  check(vault.changeMasterPassword("debil-clave", "fuerte-clave").isEmpty() && changes == 1, "cambiarla");
+  check(vault.isMasterPassword("fuerte-clave") && !vault.isMasterPassword("debil-clave"), "ya vale la nueva");
   check(vault.addEntry("Steam", "", "b", "", ""), "seguir usandola");
   vault.lock();
-  check(!vault.changeMasterPassword("fuerte", "x").isEmpty(), "bloqueada no se puede");
-  check(!vault.unlock("debil") && vault.unlock("fuerte"), "solo deberia abrirse con la nueva");
+  check(!vault.changeMasterPassword("fuerte-clave", "x").isEmpty(), "bloqueada no se puede");
+  check(!vault.unlock("debil-clave") && vault.unlock("fuerte-clave"), "solo deberia abrirse con la nueva");
   check(qobject_cast<QAbstractItemModel*>(vault.entriesModel())->rowCount() == 2, "sin perder nada");
+}
+
+void testShortPasswordStillOpens(const QString& dataDir) {
+  const std::filesystem::path path = (dataDir + "/crusader.vault").toStdU16String();
+  check(crusader::saveVault(path, crusader::createVaultKey("a"), {}), "boveda anterior al minimo");
+  VaultController vault(dataDir);
+  check(vault.unlock("a"), "deberia seguir abriendose");
+  check(vault.changeMasterPassword("a", "ocho-ocho").isEmpty(), "y poder cambiarla");
 }
 
 void testIdleLock(VaultController& vault) {
   AutoLocker locker(vault, 600ms, 10s);
   QWindow window;
-  check(vault.unlock("maestra"), "unlock");
+  check(vault.unlock("maestra-1"), "unlock");
 
   for (int i = 0; i < 4; ++i) {
     runEventsFor(250ms);
@@ -102,7 +114,7 @@ void testIdleLock(VaultController& vault) {
 void testLateTouchDoesNotRevive(VaultController& vault) {
   AutoLocker locker(vault, 300ms, 10s);
   QWindow window;
-  check(vault.unlock("maestra"), "unlock");
+  check(vault.unlock("maestra-1"), "unlock");
   QThread::msleep(400);  // Sin procesar eventos: como un dispositivo dormido.
   pressKey(window);
   QCoreApplication::processEvents();
@@ -111,7 +123,7 @@ void testLateTouchDoesNotRevive(VaultController& vault) {
 
 void testBackgroundLock(VaultController& vault) {
   AutoLocker locker(vault, 10s, 300ms);
-  check(vault.unlock("maestra"), "unlock");
+  check(vault.unlock("maestra-1"), "unlock");
 
   emit qGuiApp->applicationStateChanged(Qt::ApplicationSuspended);
   QThread::msleep(50);
@@ -153,7 +165,7 @@ int main(int argc, char* argv[]) {
   try {
     check(dataDir.isValid() && crusader::init(), "preparacion");
     VaultController vault(dataDir.path());
-    check(vault.createVault("maestra"), "createVault");
+    check(vault.createVault("maestra-1"), "createVault");
     testMasterPasswordCheck(vault);
     testEditAndRemove(vault);
     testIdleLock(vault);
@@ -162,6 +174,8 @@ int main(int argc, char* argv[]) {
     testClipboard();
     QTemporaryDir otherDir;
     testChangeMasterPassword(otherDir.path());
+    QTemporaryDir oldDir;
+    testShortPasswordStillOpens(oldDir.path());
   } catch (const std::exception& e) {
     std::cerr << e.what() << std::endl;
     return 1;

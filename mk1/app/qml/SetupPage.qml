@@ -32,7 +32,7 @@ Page {
         TextField {
             id: masterPasswordField
             Layout.fillWidth: true
-            placeholderText: "Contraseña Maestra"
+            placeholderText: "Contraseña maestra (mínimo 8)"
             font.family: Theme.fontFamily
             color: Theme.foreground
             echoMode: showPasswordCheck.checked ? TextInput.Normal : TextInput.Password

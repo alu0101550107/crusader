@@ -87,6 +87,7 @@ qt6_add_qml_module(crusader_app
     qml/DesktopHome.qml
     qml/EntryRow.qml
     qml/AppBackground.qml
+    qml/SyncIcon.qml
     qml/AppButton.qml
     qml/AppTextField.qml
     qml/AppDialog.qml

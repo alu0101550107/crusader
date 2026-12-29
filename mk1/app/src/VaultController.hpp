@@ -47,6 +47,9 @@ class VaultController : public QObject {
   QString errorMessage() const { return errorMessage_; }
   QObject* entriesModel() { return &entriesProxy_; }
 
+  // Para contraseñas maestras nuevas. Las que ya existan se siguen aceptando.
+  static constexpr int kMinMasterPasswordLength = 8;
+
   // Crea una boveda nueva (vacia) y la deja desbloqueada. Falla si ya
   // existe una -- usar unlock() en ese caso.
   Q_INVOKABLE bool createVault(const QString& masterPassword);

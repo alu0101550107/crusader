@@ -28,6 +28,7 @@ Gestor de contraseñas para Android, Linux y Windows, escrito en C++/Qt 6. La b�
 
 **En el dispositivo**
 
+- La contraseña maestra debe tener al menos 8 caracteres. Las bóvedas creadas antes con una más corta se siguen abriendo.
 - La contraseña maestra no se guarda en disco. Solo si activas la huella se guarda una copia, cifrada con una clave del Android Keystore que exige tu huella.
 - Bloqueo automático tras 5 minutos sin uso o 1 minuto en segundo plano.
 - Las contraseñas copiadas se borran del portapapeles a los 30 segundos. Si Android congela la app en segundo plano, el borrado se retrasa hasta que vuelva a ejecutarse. El historial propio de algunos teclados, como Gboard, es aparte y la app no puede borrarlo: conviene desactivarlo.

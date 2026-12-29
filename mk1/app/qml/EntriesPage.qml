@@ -39,12 +39,13 @@ Page {
                 implicitWidth: 36 * Window.window.scaleFactor
                 implicitHeight: implicitWidth
                 background: Item {}
-                contentItem: Text {
-                    text: sync.hasError || sync.needsPassword ? "⚠" : "⟳"
-                    color: sync.hasError || sync.needsPassword ? "#ff5555" : Theme.accent
-                    font.pixelSize: 18 * Window.window.scaleFactor
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Item {
+                    SyncIcon {
+                        anchors.centerIn: parent
+                        width: 18 * page.Window.window.scaleFactor
+                        height: width
+                        warning: sync.hasError || sync.needsPassword
+                    }
                 }
                 onClicked: page.Window.window.showSync()
             }

@@ -153,7 +153,7 @@ struct TestDevice {
 // Un movil con boveda y un portatil nuevo, ya enlazados y desbloqueados.
 struct Pair {
   explicit Pair(std::chrono::milliseconds poll = 1h) : phone(poll), laptop(poll) {
-    check(phone.vault->createVault("maestra") && phone.vault->addEntry("GitHub", "", "a", "", ""),
+    check(phone.vault->createVault("maestra-1") && phone.vault->addEntry("GitHub", "", "a", "", ""),
           "boveda del movil");
     phone.link(server.invite("ana"));
     waitFor([&] { return phone.idle() && server.revision("ana") == 1; }, "primera subida");
@@ -162,7 +162,7 @@ struct Pair {
     waitFor([&] { return !phone.invitation.isEmpty(); }, "invitacion desde el movil");
     laptop.link("Pega esto: " + phone.invitation + " y listo");
     waitFor([&] { return laptop.vault->vaultExists(); }, "descarga en el portatil");
-    check(laptop.vault->unlock("maestra"), "deberia abrirse con la contraseña de siempre");
+    check(laptop.vault->unlock("maestra-1"), "deberia abrirse con la contraseña de siempre");
     waitFor([&] { return laptop.idle(); }, "portatil al dia");
   }
 
@@ -204,7 +204,7 @@ void testOfflineConflict() {
 
   // Lo pendiente sobrevive a cerrar la app.
   p.phone.open();
-  check(p.phone.vault->unlock("maestra"), "unlock");
+  check(p.phone.vault->unlock("maestra-1"), "unlock");
   waitFor([&] { return p.phone.idle(); }, "fallo sin red");
 
   p.server.restart();
@@ -242,13 +242,13 @@ void testPolling() {
 void testJoiningWithAnotherVault() {
   TestServer s;
   TestDevice phone;
-  phone.vault->createVault("maestra");
+  phone.vault->createVault("maestra-1");
   phone.vault->addEntry("GitHub", "", "a", "", "");
   phone.link(s.invite("ana"));
   waitFor([&] { return s.revision("ana") == 1; }, "subida");
 
   TestDevice laptop;
-  laptop.vault->createVault("otra");
+  laptop.vault->createVault("otra-clave");
   laptop.vault->addEntry("Local", "", "l", "", "");
   bool passwordChanged = false;
   QObject::connect(laptop.vault.get(), &VaultController::masterPasswordChanged, laptop.vault.get(),
@@ -258,9 +258,9 @@ void testJoiningWithAnotherVault() {
   check(s.revision("ana") == 1 && laptop.names() == QStringList{"Local"},
         "mientras tanto no deberia tocar nada");
 
-  check(!laptop.sync->submitPassword("otra"), "contraseña que no es");
+  check(!laptop.sync->submitPassword("otra-clave"), "contraseña que no es");
   check(laptop.sync->needsPassword() && !passwordChanged, "deberia seguir pidiendola");
-  check(laptop.sync->submitPassword("maestra"), "contraseña correcta");
+  check(laptop.sync->submitPassword("maestra-1"), "contraseña correcta");
   check(passwordChanged, "deberia avisar de que cambia la contraseña local");
   waitFor([&] { return s.revision("ana") == 2; }, "subir la fusion");
   phone.syncAndWait();
@@ -268,23 +268,23 @@ void testJoiningWithAnotherVault() {
         "deberian quedar las dos bovedas juntas");
 
   laptop.vault->lock();
-  check(!laptop.vault->unlock("otra") && laptop.vault->unlock("maestra"),
+  check(!laptop.vault->unlock("otra-clave") && laptop.vault->unlock("maestra-1"),
         "ahora vale la contraseña de la cuenta");
 }
 
 void testChangePassword() {
   Pair p;
-  check(p.phone.vault->changeMasterPassword("maestra", "nueva").isEmpty(), "cambiarla");
+  check(p.phone.vault->changeMasterPassword("maestra-1", "nueva-clave").isEmpty(), "cambiarla");
   waitFor([&] { return p.server.revision("ana") == 2; }, "subirla");
   auto stored = p.server.db.currentVault(1).data;
-  check(crusader::openVault(stored, "nueva").has_value() &&
-            !crusader::openVault(stored, "maestra").has_value(),
+  check(crusader::openVault(stored, "nueva-clave").has_value() &&
+            !crusader::openVault(stored, "maestra-1").has_value(),
         "el servidor deberia tenerla con la nueva");
 
   // El otro dispositivo, con un cambio propio, la pide una vez y no pierde nada.
   check(p.laptop.vault->addEntry("Steam", "", "b", "", ""), "addEntry");
   waitFor([&] { return p.laptop.sync->needsPassword(); }, "pedir la nueva en el portatil");
-  check(!p.laptop.sync->submitPassword("maestra") && p.laptop.sync->submitPassword("nueva"),
+  check(!p.laptop.sync->submitPassword("maestra-1") && p.laptop.sync->submitPassword("nueva-clave"),
         "solo deberia aceptar la nueva");
   waitFor([&] { return p.server.revision("ana") == 3; }, "subir lo del portatil");
   p.phone.syncAndWait();
@@ -296,19 +296,19 @@ void testChangePasswordOffline() {
   Pair p;
   // El portatil guarda con la contraseña antigua mientras el movil, sin red, la cambia.
   p.server.stop();
-  check(p.phone.vault->changeMasterPassword("maestra", "nueva").isEmpty(), "sin conexion");
+  check(p.phone.vault->changeMasterPassword("maestra-1", "nueva-clave").isEmpty(), "sin conexion");
   waitFor([&] { return p.phone.sync->hasError(); }, "fallo sin red");
   p.phone.open();
   p.server.restart();
   check(p.laptop.vault->addEntry("Steam", "", "b", "", ""), "addEntry");
   waitFor([&] { return p.server.revision("ana") == 2; }, "subida del portatil");
 
-  check(p.phone.vault->unlock("nueva"), "unlock tras reiniciar");
+  check(p.phone.vault->unlock("nueva-clave"), "unlock tras reiniciar");
   waitFor([&] { return p.server.revision("ana") == 3; }, "subirla con la nueva");
-  check(!p.phone.sync->needsPassword() && p.phone.vault->isMasterPassword("nueva") &&
+  check(!p.phone.sync->needsPassword() && p.phone.vault->isMasterPassword("nueva-clave") &&
             p.phone.names() == QStringList({"GitHub", "Steam"}),
         "no deberia volver a la antigua, ni perder lo del portatil");
-  check(crusader::openVault(p.server.db.currentVault(1).data, "nueva").has_value(), "en el servidor");
+  check(crusader::openVault(p.server.db.currentVault(1).data, "nueva-clave").has_value(), "en el servidor");
 
   // Una vez subida, algo cifrado con la antigua ya no deberia colarse.
   waitFor([&] { return p.phone.idle(); }, "movil al dia");
@@ -317,7 +317,7 @@ void testChangePasswordOffline() {
   check(p.phone.vault->mergeRemote(old, localHasMore) == VaultController::MergeResult::WrongKey,
         "deberia rechazar la clave antigua");
   p.phone.vault->lock();
-  check(p.phone.vault->unlock("nueva") &&
+  check(p.phone.vault->unlock("nueva-clave") &&
             p.phone.vault->mergeRemote(old, localHasMore) == VaultController::MergeResult::WrongKey,
         "tambien al volver a abrir");
 }
@@ -352,7 +352,7 @@ void testEmptyAccount() {
                    [&] { empty = true; });
   phone.link(s.invite("ana"));
   waitFor([&] { return empty; }, "avisar de que hay que crear la boveda");
-  phone.vault->createVault("maestra");
+  phone.vault->createVault("maestra-1");
   waitFor([&] { return s.revision("ana") == 1; }, "subirla al crearla");
 }
 
@@ -407,7 +407,7 @@ void testLockDuringSync() {
     p.phone.vault->lock();
     settle(20ms);
     check(p.phone.idle() && p.phone.names().isEmpty(), "bloquear deberia cortar la sincronizacion");
-    if (i < 9) check(p.phone.vault->unlock("maestra"), "unlock");
+    if (i < 9) check(p.phone.vault->unlock("maestra-1"), "unlock");
   }
 }
 
